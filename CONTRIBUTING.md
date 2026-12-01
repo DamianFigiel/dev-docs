@@ -72,7 +72,7 @@ auto-generated translation, you're off-process.
 | --- | --- |
 | `docs/pages/en/**` | Canonical content (Diátaxis structure) |
 | `docs/lib/verify-i18n.mjs` (`npm run i18n:check`) | Parity gate (block on missing) + staleness (warn on drifted `source_sha`) |
-| `docs/lib/i18n-translate.mjs <cn\|ko> [--stale] [--relink] [pages…]` | Page translation engine (`google/gemini-2.5-flash` by default via `docs/lib/llm.mjs`); stamps `source_path`/`source_sha`. `--relink` = no-API link-prefix backfill |
+| `docs/lib/i18n-translate.mjs <cn\|ko> [--stale] [--relink] [pages…]` | Page translation engine (`google/gemini-3.1-flash-lite` by default via `docs/lib/llm.mjs`); stamps `source_path`/`source_sha`. `--relink` = no-API link-prefix backfill |
 | `docs/lib/i18n-sidebar.mjs <cn\|ko>` | Regenerates the `/cn`+`/ko` sidebar sections from `/en` (localized links + labels) |
 | `.github/workflows/i18n-check.yml` | Runs the gate + build on every PR |
 | `.github/workflows/i18n-translate.yml` | Translates a PR's changed en pages + regenerates localized sidebars, in-PR |
