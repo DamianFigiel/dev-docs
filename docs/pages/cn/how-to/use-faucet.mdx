@@ -1,60 +1,35 @@
 ---
 source_path: how-to/use-faucet.mdx
-source_sha: 65aeda2c0e68c6665a8e6c3b88186eda9e2cde05
-title: 如何为您的 Stable 测试网钱包充值
-description: "通过水龙头或从以太坊 Sepolia 跨链为 Stable 测试网钱包充值 USDT0 的方法。"
+source_sha: 06599d9ec7bdbc28ccd348a37da4a2a570c7609f
+title: "获取测试网 USDT0"
+description: "如何通过水龙头或从以太坊 Sepolia 桥接获取测试网 USDT0。"
+diataxis: "how-to"
 ---
 
-# 如何为您的 Stable 测试网钱包充值
+# 获取测试网 USDT0
 
-Stable 使用 USDT0作为燃料代币，因此您需要在钱包中有 USDT0 才能与链进行交互。首先，您需要使用水龙头为您的账户充值 USDT0。
+Stable 使用 USDT0 作为 Gas 代币，因此您的钱包中需要有 USDT0 才能提交交易。有两种方式为测试网钱包充值：通过水龙头获取少量代币，或从以太坊 Sepolia 桥接获取大量代币。
 
-1. 访问 https://faucet.stable.xyz
-2. 点击"Get USDT0"按钮，1 USDT0 将被投放到您的钱包中。
+## 水龙头
 
-如果您想要更多 USDT0，您可以从以太坊 Sepolia 将测试 USDT 桥接到 Stable 测试网。
+水龙头是获取测试网 USDT0 以进行基本开发和测试的最快方式。
 
-1. 访问 https://sepolia.etherscan.io/token/0xc4DCC311c028e341fd8602D8eB89c5de94625927#writeContract，通过调用 `_mint` 函数将所需数量的测试 Tether USD 铸造到您的账户中。
-2. 向以太坊 Sepolia 上的 LayerZero 桥接合约发送以下交易，将测试 USDT 桥接到 Stable 测试网：
-    
-    ```jsx
-    export function addrTo32Bytes(addr: string): Buffer {
-      const hex20 = ethers.utils.getAddress(addr).slice(2);
-      const padded = hex20.padStart(64, "0");      // 32 bytes ⇒ 64 hex
-      return Buffer.from(padded, "hex");           // length === 32
-    }
-    
-    async function main() {
-      const [owner] = await ethers.getSigners();
-    
-      const SEPOLIA_USDT0 = "0xc4DCC311c028e341fd8602D8eB89c5de94625927";
-      const SEPOLIA_USDT0_OAPP = "0xc099cD946d5efCC35A99D64E808c1430cEf08126"
-      const RECEIVER_EID = 40374;
-    
-      const usdt0 = await ethers.getContractAt("ERC20", SEPOLIA_USDT0);
-      await usdt0.approve(SEPOLIA_USDT0_OAPP, ethers.utils.parseEther("1"));
-    
-      const options = Options.newOptions().addExecutorLzReceiveOption(0, 0).toBytes();
-      const amount = ethers.utils.parseEther("1"); // 将此更改为您所需的数量
-      const OFTAdapter = await ethers.getContractAt("OFTAdapter", SEPOLIA_USDT0_OAPP);
-    
-      const sendParams = {
-        dstEid: RECEIVER_EID,
-        to: addrTo32Bytes(owner.address),
-        amountLD: amount,
-        minAmountLD: amount,
-        extraOptions: options,
-        composeMsg: Buffer.from(""),
-        oftCmd: Buffer.from(""),
-      };
-      const fee = await OFTAdapter.quoteSend(sendParams, false);
-      await OFTAdapter.send(
-        sendParams,
-        fee,
-        owner.address,
-        {
-          value: fee.nativeFee,
-        }
-      )
-    }
-    ```
+1. 访问 [https://faucet.stable.xyz](https://faucet.stable.xyz)。
+2. 连接您的浏览器钱包或粘贴钱包地址。
+3. 选择按钮以接收测试网 USDT0。
+
+水龙头每次请求发送 1 个 USDT0，这足以部署多个合约并与之交互。
+
+### 验证您的余额
+
+确认资金已到账：
+
+```bash
+cast balance YOUR_ADDRESS --rpc-url https://rpc.testnet.stable.xyz
+```
+
+您应该会看到一个非零值。如果余额仍为 `0`，请等待几秒钟并重新运行。Stable 大约每 0.7 秒产生一个新区块，因此资金会快速结算。
+
+## 从 Sepolia 桥接（大量）
+
+如需获取大量代币，请按照[将 USDT0 桥接到 Stable](/cn/tutorial/bridge-usdt0) 的说明在 Sepolia 上铸造测试代币，将其桥接到 Stable 测试网，并验证交付。
