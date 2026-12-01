@@ -58,7 +58,7 @@ Before returning any page, read it back and answer these four questions. Fix any
 
 - `select`: all mouse/touch interactions with buttons, dropdowns, checkboxes, and tabs.
 - `press`: keyboard keys (e.g., "Press Enter").
-- `go to`: navigating to a URL (e.g., "Go to https://faucet.stable.xyz").
+- `go to`: navigating to a URL (e.g., "Go to https://www.stable.xyz/faucet").
 - Never mix click, press, choose, or tap for the same type of action.
 
 ## Headings
