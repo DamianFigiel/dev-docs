@@ -89,9 +89,11 @@ jobs:
         env:
           # Provider/model are swappable here without touching the scripts.
           LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TRANSLATE_MODEL: google/gemini-2.5-flash
-          MAX_OUTPUT_TOKENS: 32000 # 2.5-flash supports a large output window
-          # REVIEW_MODEL: google/gemini-2.5-flash  # set to enable the QA pass
+          # Override via the TRANSLATE_MODEL repo variable (Settings → Variables) when
+          # OpenRouter retires a model — no code change needed.
+          TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL || 'google/gemini-3.1-flash-lite' }}
+          MAX_OUTPUT_TOKENS: 32000 # 3.1-flash-lite supports up to 65k output tokens
+          # REVIEW_MODEL: google/gemini-3.1-flash-lite  # set to enable the QA pass
         run: |
           pages=$(echo "${{ steps.changed.outputs.pages }}" | tr '\n' ' ')
           node docs/lib/i18n-translate.mjs cn $pages
@@ -103,7 +105,7 @@ jobs:
         if: steps.guard.outputs.skip != 'true' && steps.sidebar.outputs.changed == 'true'
         env:
           LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          TRANSLATE_MODEL: google/gemini-2.5-flash
+          TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL || 'google/gemini-3.1-flash-lite' }}
           MAX_OUTPUT_TOKENS: 32000
         run: |
           node docs/lib/i18n-sidebar.mjs cn
