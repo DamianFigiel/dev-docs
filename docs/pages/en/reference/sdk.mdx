@@ -1,6 +1,6 @@
 ---
 title: "SDK reference"
-description: "Complete reference for @stablechain/sdk: createStable, createStableReader, transfer, bridge, swap, earn and yield methods, enums, and error classes."
+description: "Complete reference for @stablechain/sdk: transfer, bridge, swap, ERC-3009 authorizations, earn and yield methods, enums, and error classes."
 diataxis: "reference"
 ---
 
@@ -21,7 +21,7 @@ added 2 packages, audited 3 packages in 2s
 `viem >= 2.0.0` is a peer dependency. The package is published as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk).
 
 :::note
-The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. Uniswap v3 swaps require version 1.1.0 or later. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
+The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. ERC-3009 authorizations, `estimateBridgeTime`, and `trackBridge` require 1.0.5. XAUt0 bridging and `route: "oft"` require 1.0.6, `prepareBridgeCalldata` 1.0.7, and PYUSD 1.0.9. Uniswap v3 swaps require version 1.1.0 or later. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
 :::
 
 ## `createStable(config)`
@@ -35,7 +35,7 @@ const stable = createStable({ network: Network.Mainnet, account });
 ```
 
 ```text
-StableClient { transfer, quoteBridge, bridge, quoteSwap, swap, earn }
+StableClient { transfer, quoteBridge, bridge, prepareBridgeCalldata, estimateBridgeTime, trackBridge, quoteSwap, swap, authorization, earn }
 ```
 
 ### `StableConfig`
@@ -43,7 +43,8 @@ StableClient { transfer, quoteBridge, bridge, quoteSwap, swap, earn }
 | **Field** | **Type** | **Default** | **Description** |
 | :--- | :--- | :--- | :--- |
 | `network` | `Network` | `Network.Mainnet` | Target network. |
-| `rpc` | `string` | Public RPC for `network` | RPC override. |
+| `rpc` | `string` | Public RPC for `network` | RPC override for the Stable chain. |
+| `rpcOverrides` | `Partial<Record<Chain, string>>` | Built-in public RPCs | Per-chain RPC endpoints for bridges, e.g. `{ [Chain.Ethereum]: "https://..." }`. A bridge reads and sends on its source chain, which `rpc` doesn't cover. Added in 1.0.7. |
 | `account` | `viem.Account` |  | Server-side signer (e.g. `privateKeyToAccount`). |
 | `transport` | `viem.Transport` |  | Browser-wallet transport (e.g. `custom(window.ethereum)`). |
 | `walletClient` | `viem.WalletClient` |  | Pre-built wallet client. Takes precedence over `account` and `transport`. |
@@ -82,7 +83,7 @@ Returns `OperationResult` (`{ txHash, toAmount? }`).
 
 ### `quoteBridge(params)`
 
-Preview a bridge. Read-only. No signature, no gas.
+Preview a bridge. Read-only. No signature, no gas. Takes the same params as [`bridge`](#bridgeparams).
 
 ```ts
 const quote = await stable.quoteBridge({
@@ -95,28 +96,35 @@ const quote = await stable.quoteBridge({
 ```
 
 ```text
-{ toAmount: 99.73 }
+{ toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, oft: { ... }, srcGas: { ... }, totalCostWei: 52250000000000n, estimate: { seconds: 1170, source: "floor", ... } }
 ```
 
-Returns `BridgeQuote`. Which fields come back depends on the route that served the quote:
+Returns `BridgeQuote`. On a native OFT route the quote is fully costed: `toAmount` comes from the adapter's own `quoteOFT`, so it's the amount that lands, net of any OFT fee and of dust dropped by decimal conversion. On the LI.FI route only `toAmount` comes back, net of the aggregator's fee and slippage.
 
 | **Field** | **Type** | **Description** |
 | :--- | :--- | :--- |
-| `toAmount` | `number?` | Destination amount. Always equal to `amount` on the USDT0 route (1:1, no protocol fee). Net of the aggregator's fee and slippage on the LI.FI route. |
-| `nativeFee` | `bigint?` | LayerZero messaging fee, in wei of the source chain's gas token. USDT0 route only. |
-| `lzTokenFee` | `bigint?` | Fee payable in the LZ token, in wei. USDT0 route only. The SDK quotes with `payInLzToken: false`, so this is `0n`. |
+| `toAmount` | `number?` | What the recipient receives on the destination chain, human-readable. |
+| `nativeFee` | `bigint?` | LayerZero messaging fee as quoted, in wei of the source chain's gas token. Show this one to the user. OFT route only. |
+| `nativeFeeMax` | `bigint?` | `nativeFee` padded by `feeBufferBps`: the `value` a send built from this quote carries. Check the sender's native balance against this. OFT route only. |
+| `lzTokenFee` | `bigint?` | The same fee paid in the LZ token. Always `0n`, because the SDK quotes with `payInLzToken: false`. OFT route only. |
+| `oft` | `BridgeOftQuote?` | The adapter's own accounting: `amountSentLD`, `amountReceivedLD`, `fees[]`, and the pathway's `minAmountLD` / `maxAmountLD`. |
+| `srcGas` | `BridgeGasEstimate?` | Source-chain execution cost: `gas`, `gasPriceWei`, `costWei`, and `source`. |
+| `totalCostWei` | `bigint?` | `srcGas.costWei + nativeFee`: everything that leaves the sender's native balance. |
+| `estimate` | `BridgeTimeEstimate?` | Delivery time. See [`estimateBridgeTime`](#estimatebridgetimeparams). |
 
-On the USDT0 route, `quoteBridge` calls `quoteSend` on the source OFT adapter. A failure throws `StableQuoteError` with `provider: "layerzero"`.
+`srcGas.source` is `"simulated"` when the SDK simulated the real `send`. It's `"fallback"` when the simulation reverted, for example because you quoted before approving the adapter, and `gas` is then a typical-send constant. `oft` and `srcGas` are also absent when the adapter or the RPC doesn't answer, so treat every field as optional.
+
+On the OFT route, a failed `quoteSend` throws `StableQuoteError` with `provider: "layerzero"`. A failed `quoteOFT` only drops `oft` from the quote, but `bridge` and `prepareBridgeCalldata` refuse to send without it, because its receipt sets the slippage floor.
 
 :::note
-The example above quotes USDT to USDT0, which is a LI.FI route. LI.FI serves quotes for the mainnet chains in the [`Chain`](#chain) enum only. `Chain.Sepolia` and `Chain.StableTestnet` are rejected with `StableQuoteError`, and some token addresses in `CHAIN_CONFIGS` (such as USDT0 on Ethereum) are on LI.FI's deny list for quoting. When in doubt, quote with the chain's canonical token.
+LI.FI serves quotes for mainnet chains only. `Chain.Sepolia` and `Chain.StableTestnet` are rejected with `StableQuoteError`, and some token addresses are on LI.FI's deny list for quoting. When in doubt, quote with the chain's canonical token.
 
-The USDT0 route has no such limits. It quotes on-chain against the OFT adapter, so it works on `Chain.Sepolia` and `Chain.StableTestnet` too.
+The OFT route has no such limits. It quotes on-chain against the OFT adapter, so it works on `Chain.Sepolia` and `Chain.StableTestnet` too.
 :::
 
 ### `bridge(params)`
 
-Bridge tokens cross-chain over the native USDT0 OFT path or the LI.FI aggregator. The SDK handles the ERC-20 approval and switches the wallet to the source chain before sending. Pass a pre-fetched `quote` to skip the internal quote call.
+Bridge tokens cross-chain over the token's native LayerZero OFT mesh, or over the LI.FI aggregator. See [`BridgeRoute`](#bridgeroute) for how the SDK picks. The SDK sends any ERC-20 approval and switches a browser wallet to the source chain before sending. Pass a pre-fetched `quote` to skip quoting.
 
 ```ts
 const { txHash } = await stable.bridge({ ...bridgeParams, quote });
@@ -126,19 +134,148 @@ const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 { txHash: "0xabcd...7890" }
 ```
 
-| **Param** | **Type** | **Description** |
-| :--- | :--- | :--- |
-| `fromChain` | `Chain` | Source chain. |
-| `toChain` | `Chain` | Destination chain. Must differ from `fromChain`. |
-| `fromToken` | `string` | Source token contract address. |
-| `toToken` | `string` | Destination token contract address. |
-| `amount` | `number` | Human-readable amount. |
-| `route` | `BridgeRoute?` | Which bridge to use. Defaults to `"auto"`. See [`BridgeRoute`](#bridgeroute). |
-| `fromDecimals` | `number?` | Source token decimals. Defaults to `6`. LI.FI route only. The USDT0 route reads decimals from `CHAIN_CONFIGS`. |
-| `recipient` | `string?` | Destination address. Defaults to signer. |
-| `quote` | `BridgeQuote?` | Pre-fetched quote. Skips internal quote call. |
+| **Param** | **Type** | **Default** | **Description** |
+| :--- | :--- | :--- | :--- |
+| `fromChain` | `Chain` |  | Source chain. |
+| `toChain` | `Chain` |  | Destination chain. Must differ from `fromChain`. |
+| `fromToken` | `string` |  | Source token contract address. |
+| `toToken` | `string` |  | Destination token contract address. |
+| `amount` | `number` |  | Human-readable amount. |
+| `route` | `BridgeRoute?` | `"auto"` | Which bridge to use. See [`BridgeRoute`](#bridgeroute). |
+| `recipient` | `string?` | signer | Destination address. |
+| `quote` | `BridgeQuote?` |  | Pre-fetched quote. On the OFT route the SDK reuses its messaging fee and slippage floor as-is. The LI.FI route fetches a fresh quote regardless. |
+| `fromDecimals` | `number?` | `6` | Source token decimals. LI.FI route only. The OFT route uses the decimals from `BRIDGE_CHAIN_CONFIGS` and throws `StableValidationError` if you pass a value that disagrees. |
+| `dstNativeDrop` | `bigint?` |  | Wei of the destination chain's native token to airdrop to the recipient ("gas on destination"). OFT route only. |
+| `feeBufferBps` | `number?` | `500` | Padding on the quoted messaging fee, in basis points. `0` sends exactly the quoted fee. Values outside 0 to 10000 throw. OFT route only. |
+| `refundAddress` | `string?` | sender | Where LayerZero returns messaging fee it didn't need. OFT route only. |
 
-On the USDT0 route, `bridge` approves the source USDT0 for the OFT adapter when the current allowance is short, then calls `send` with the LayerZero fee attached as `msg.value`. The refund address is the signer.
+Returns `OperationResult`. `txHash` is the source-chain transaction. Delivery is asynchronous: follow it with [`trackBridge`](#trackbridgesrctxhash).
+
+Only a lockbox pathway needs an ERC-20 allowance: USDT0 and XAUt0 sent from Ethereum, and USDT0 sent from Sepolia. Every other deployment burns from the caller, so the SDK skips both the allowance read and the approval. When a lockbox allowance is short but not zero, the SDK sends `approve(0)` before `approve(n)`, because legacy USDT refuses to overwrite a non-zero allowance with another non-zero value.
+
+:::note
+`send` must carry the messaging fee the pathway costs when the transaction lands. If `msg.value` falls short, the endpoint reverts with `LZ_InsufficientFee` and you lose the gas. If it's over, LayerZero refunds the excess to `refundAddress`. That's why `bridge` pads `nativeFee` by `feeBufferBps`.
+:::
+
+`dstNativeDrop` is priced into `nativeFee`, so quote with the same value you send with. Each pathway's executor caps the drop. Asking for more makes the quote throw `StableQuoteError` instead of clamping silently.
+
+```ts
+const params = { ...bridgeParams, dstNativeDrop: 10n ** 14n };
+const quote = await stable.quoteBridge(params);
+const { txHash } = await stable.bridge({ ...params, quote });
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
+
+### `prepareBridgeCalldata(params)`
+
+Build a bridge's transactions without signing or sending them. Use it when a backend quotes, builds, and checks the transactions, and the holder's wallet only signs. Added in 1.0.7. OFT route only: a pair that resolves to LI.FI throws.
+
+```ts
+const built = await stable.prepareBridgeCalldata({
+  from: "0xUserWallet",
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // USDT on Ethereum
+  toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // USDT0 on Stable
+  amount: 100,
+});
+
+for (const step of built.steps) {
+  // Send in order. Wait for each receipt before sending the next.
+  await walletClient.sendTransaction(step);
+}
+```
+
+```text
+{ chainId: 1, asset: "usdt0", steps: [ { chainId: 1, to: "0xdAC1...1ec7", data: "0x095e...", value: 0n }, { chainId: 1, to: "0x6C96...1dee", data: "0xc7c7...", value: 43312500000000n } ], quote: { ... }, send: { ... } }
+```
+
+Takes every [`bridge`](#bridgeparams) param, plus `from`: the address that will sign. Its allowance decides whether the SDK adds approval steps, and it's the default `recipient` and `refundAddress`.
+
+Returns `BridgeCalldata`:
+
+| **Field** | **Type** | **Description** |
+| :--- | :--- | :--- |
+| `steps` | `BridgeCalldataStep[]` | Transactions to send in order, each `{ chainId, to, data, value }`. An optional `approve(0)`, an optional `approve(n)`, then `send` carrying the padded messaging fee as `value`. |
+| `chainId` | `number` | Source chain. Every step is sent on it. |
+| `asset` | `"usdt0" \| "xaut0" \| "pyusd"` | The OFT mesh the send moves through. |
+| `quote` | `BridgeQuote` | The quote the steps were built from, supplied or freshly read. |
+| `send` | `object` | The `send` arguments decoded: `dstEid`, `recipient`, `to`, `amountLD`, `minAmountLD`, `extraOptions`, `nativeFee`, `lzTokenFee`, `refundAddress`. |
+
+Use `send` to check what the SDK built without decoding the calldata yourself. `OFT_ADAPTER_ABI` and `buildLzOptions` are exported for checks that need the encoding:
+
+```ts
+import { OFT_ADAPTER_ABI } from "@stablechain/sdk";
+import { decodeFunctionData } from "viem";
+
+const { functionName } = decodeFunctionData({
+  abi: OFT_ADAPTER_ABI,
+  data: built.steps.at(-1)!.data as `0x${string}`,
+});
+```
+
+```text
+send
+```
+
+### `estimateBridgeTime(params)`
+
+Estimate how long an OFT bridge takes to deliver, before you send it. Takes `fromChain` and `toChain`, plus optional `fromToken` / `toToken`. Delivery time is per pathway, and each asset is its own pathway, so omitting the tokens estimates the USDT0 pathway. Throws for a pair with no OFT adapter: LI.FI quotes carry their own ETA.
+
+```ts
+const est = await stable.estimateBridgeTime({
+  fromChain: Chain.Stable,
+  toChain: Chain.Arbitrum,
+});
+
+console.log(`~${Math.round(est.seconds / 60)} min`);
+```
+
+```text
+~42 min
+```
+
+Most of the wait is source-chain finality. The pathway's DVNs don't attest until the send is `confirmations` blocks deep on the source chain. Returns `BridgeTimeEstimate`:
+
+| **Field** | **Type** | **Description** |
+| :--- | :--- | :--- |
+| `seconds` | `number` | The estimate. Display this. |
+| `source` | `"formula" \| "floor" \| "observed"` | Which input produced `seconds`. |
+| `formulaSeconds` | `number?` | LayerZero's estimate from the live ULN config: `srcBlockTime × confirmations + dstBlockTime × (2 + dvnCount)`. |
+| `observedSeconds` | `number?` | Median delivery time of recent messages on the pathway, from LayerZero Scan. Reported for comparison. |
+| `confirmations` | `number?` | Source blocks the DVNs wait for, read from the pathway's ULN config. |
+| `dvnCount` | `number?` | DVNs verifying the pathway. |
+
+`seconds` follows the formula. On Ethereum, Arbitrum, Polygon, Bera, and Flare, the SDK raises it to a measured per-chain minimum and reports `source: "floor"`, because DVN attestation and beacon-chain finality aren't in the formula. `source` is `"observed"` only when the ULN config can't be read. The SDK caches configs and medians for 5 minutes. Call `clearBridgeEstimateCache()` to refetch.
+
+| **Pathway** | **Confirmations** | **Typical delivery** |
+| :--- | :--- | :--- |
+| Polygon to Stable | 32 | ~1 min |
+| Ethereum to Stable | 65 | ~19.5 min |
+| Arbitrum to Stable | 60 | ~22.5 min |
+| Optimism to Stable | 1000 | ~33 min |
+| Stable to any chain | 3600 | ~42 min |
+| HyperEVM to Stable | 43200 | ~12 h |
+
+Figures are USDT0 pathways on mainnet, read on 2026-08-27. PYUSD from Ethereum has no floor and delivers in about 3 minutes.
+
+### `trackBridge(srcTxHash)`
+
+Follow an OFT bridge in flight through LayerZero Scan. A message Scan hasn't indexed yet reports `"pending"` instead of throwing, so you can call it right after `bridge`.
+
+```ts
+const { txHash } = await stable.bridge(bridgeParams);
+const status = await stable.trackBridge(txHash);
+```
+
+```text
+{ state: "inflight", srcTxHash: "0xabcd...7890", elapsedSeconds: 1027, scanUrl: "https://layerzeroscan.com/tx/0xabcd...7890" }
+```
+
+Returns `BridgeStatus`. `state` is `"pending"`, `"inflight"`, `"delivered"`, or `"failed"`. Once delivered, `dstTxHash` holds the destination transaction. `raw` carries LayerZero Scan's own status string.
 
 ### `quoteSwap(params)`
 
@@ -221,64 +358,151 @@ The SDK uses these deployments:
 
 ## `BridgeRoute`
 
-`type BridgeRoute = "auto" | "usdt0" | "lifi"`. Set it on `bridge` and `quoteBridge` through the `route` param. Added in 1.0.4.
+`type BridgeRoute = "auto" | "oft" | "usdt0" | "lifi"`. Set it on `bridge`, `quoteBridge`, and `prepareBridgeCalldata` through the `route` param.
 
 | **Value** | **Behavior** |
 | :--- | :--- |
-| `"auto"` | Default. Uses the USDT0 route when both chains have an outbound OFT adapter and `fromToken` / `toToken` are each chain's USDT0. Falls back to LI.FI otherwise. |
-| `"usdt0"` | Forces the native USDT0 LayerZero OFT path. Throws `StableValidationError` when the pair has no adapter or the tokens aren't USDT0, instead of silently falling back to a route that charges a fee. |
-| `"lifi"` | Forces the LI.FI aggregator. Use it for non-USDT0 tokens, for chains with no adapter, or when you want the faster path and accept the fee. |
+| `"auto"` | Default. Uses the OFT route when both chains deploy the asset that `fromToken` and `toToken` name. Falls back to LI.FI otherwise. |
+| `"oft"` | Forces the native LayerZero OFT route for USDT0, XAUt0, or PYUSD. Throws `StableValidationError` when the pair has no adapter for that asset, instead of falling back to a route that charges a fee. Added in 1.0.6. |
+| `"usdt0"` | Deprecated alias for `"oft"`. It doesn't restrict the route to USDT0: the token addresses decide the asset. |
+| `"lifi"` | Forces the LI.FI aggregator. Use it for other tokens, for chains with no adapter, or when you want the faster path and accept the fee. |
 
 The two routes trade cost against speed:
 
-| | **USDT0 (LayerZero OFT)** | **LI.FI** |
+| | **OFT (LayerZero)** | **LI.FI** |
 | :--- | :--- | :--- |
-| Mechanism | Burn on source, mint on destination | Aggregated across bridges and DEXs |
-| Tokens | USDT0 to USDT0 only | Any pair LI.FI supports |
-| Amount received | 1:1, no protocol fee | Quoted, net of fee and slippage |
+| Mechanism | Burn or lock on source, mint on destination | Aggregated across bridges and DEXs |
+| Tokens | USDT0, XAUt0, or PYUSD, each to the same asset | Any pair LI.FI supports |
+| Amount received | 1:1 minus decimal-conversion dust, no protocol fee | Quoted, net of fee and slippage |
 | You pay | Source gas plus the LayerZero messaging fee (`nativeFee`) | Source gas plus the aggregator's fee |
-| Speed | Slower, waits for DVN verification | Faster |
-| Testnet | Works on Sepolia and Stable Testnet | Mainnet chains only |
+| Speed | Slower, waits for source finality and DVN verification | Faster |
+| Testnet | USDT0 on Sepolia and Stable Testnet | Mainnet chains only |
+
+A bridge stays within one asset's mesh. A cross-asset request, such as USDT0 in and XAUt0 out, is a trade, so `"auto"` sends it to LI.FI.
 
 ```ts
 const bridgeParams = {
   fromChain: Chain.Ethereum,
   toChain: Chain.Stable,
-  fromToken: "0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee", // USDT0 on Ethereum
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // USDT on Ethereum (USDT0 lockbox)
   toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // USDT0 on Stable
   amount: 100,
-  route: "usdt0" as const,
+  route: "oft" as const,
 };
 
 const quote = await stable.quoteBridge(bridgeParams);
-const { txHash, toAmount } = await stable.bridge({ ...bridgeParams, quote });
+const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 ```
 
 ```text
-{ txHash: "0xabcd...7890", toAmount: 100 }
+{ txHash: "0xabcd...7890" }
 ```
 
-### Chains on the USDT0 route
+:::warning
+On Ethereum, pass canonical USDT (`0xdAC17F958D2ee523a2206206994597C13D831ec7`) as the USDT0 token. Ethereum is USDT0's lockbox chain: the adapter escrows USDT there and mints USDT0 elsewhere. The adapter address (`0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee`) isn't a token, and passing it with `route: "oft"` throws `StableValidationError`.
+:::
 
-`"auto"` picks the USDT0 route only on chains with an OFT adapter deployed. The rest fall through to LI.FI.
+### Chains on the OFT route
 
-| **Chain** | **USDT0 route** |
-| :--- | :--- |
-| `Chain.Stable` | Yes |
-| `Chain.Ethereum` | Yes |
-| `Chain.Arbitrum` | Yes |
-| `Chain.Ink` | Yes |
-| `Chain.Bera` | Yes |
-| `Chain.MegaETH` | Yes |
-| `Chain.HyperEVM` | Yes |
-| `Chain.StableTestnet` | Yes |
-| `Chain.Sepolia` | Yes |
-| `Chain.Base` | No, LI.FI only |
-| `Chain.BSC` | No, LI.FI only |
+Each asset has its own adapters. A pair takes the OFT route when both chains have an entry for the asset.
+
+| **Chain** | **USDT0** | **XAUt0** | **PYUSD** |
+| :--- | :--- | :--- | :--- |
+| `Chain.Stable` | Yes | Yes | Yes |
+| `Chain.Ethereum` | Yes (lockbox) | Yes (lockbox) | Yes |
+| `Chain.Arbitrum` | Yes | Yes |  |
+| `Chain.BSC` |  | Yes |  |
+| `Chain.HyperEVM` | Yes | Yes |  |
+| `Chain.Ink` | Yes | Yes |  |
+| `Chain.Plasma` | Yes | Yes |  |
+| `Chain.Polygon` | Yes | Yes |  |
+| `Chain.Bera` | Yes |  |  |
+| `Chain.Flare` | Yes |  |  |
+| `Chain.MegaETH` | Yes |  |  |
+| `Chain.Optimism` | Yes |  |  |
+| `Chain.Rootstock` | Yes |  |  |
+| `Chain.Sei` | Yes |  |  |
+| `Chain.Unichain` | Yes |  |  |
+| `Chain.XLayer` | Yes |  |  |
+| `Chain.StableTestnet` | Yes |  |  |
+| `Chain.Sepolia` | Yes (lockbox) |  |  |
+| `Chain.Base` |  |  |  |
+
+`Chain.Base` has no adapter, so every Base pair goes through LI.FI. BSC has XAUt0 but no USDT0, so a BSC USDT bridge goes through LI.FI too.
+
+XAUt0 (Tether Gold, 6 decimals) is added in 1.0.6. Every pair among its eight chains is wired in both directions. PYUSD (PayPal USD, 6 decimals) is added in 1.0.9 and runs between Ethereum and Stable only. Both PYUSD adapters mint and burn through the token, so no approval is needed on either side.
+
+```ts
+import { Chain, STABLE_PYUSD_ADDRESS } from "@stablechain/sdk";
+
+const { txHash } = await stable.bridge({
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0x6c3ea9036406852006290770BEdFcAbA0e23A0e8", // PYUSD on Ethereum
+  toToken: STABLE_PYUSD_ADDRESS,
+  amount: 100,
+});
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
 
 :::note
-Read `BRIDGE_CHAIN_CONFIGS` rather than hard-coding this table. An entry with an `oftAdapter` and `lzOutbound !== false` can send over the USDT0 route.
+The PYUSD adapters cap each direction at 100,000,000 PYUSD per 24 hours. A send past the limit reverts. Other PYUSD pairs route to LI.FI, which had no PYUSD liquidity on Stable when last checked, so those quotes fail.
 :::
+
+Read `BRIDGE_CHAIN_CONFIGS` rather than hard-coding this table. See [`BRIDGE_CHAIN_CONFIGS`](#bridge_chain_configs).
+
+## `stable.authorization`
+
+Sign and settle [ERC-3009](/en/explanation/erc-3009) transfers. The payer signs a `TransferWithAuthorization` offline and pays no gas. Anyone, such as a relayer, the recipient, or the [gas waiver](/en/explanation/gas-waiver), submits it on-chain later. USDT0 and PYUSD on Stable implement ERC-3009 natively. Added in 1.0.5.
+
+```ts
+// Payer: sign offline, then hand the result off over HTTP, a QR code, or x402
+const signed = await stable.authorization.signTransferAuthorization({
+  to: "0xVendor",
+  value: 1_250_000n, // 1.25 USDT0, raw 6-decimal units
+  validBefore: BigInt(Math.floor(Date.now() / 1000) + 3600),
+});
+
+// Submitter: check it without gas, then settle
+const check = await stable.authorization.verifyAuthorization({ signed });
+if (check.ok) await stable.authorization.transferWithAuthorization({ signed });
+```
+
+```text
+0x5e1c...a9d0
+```
+
+| **Method** | **Returns** | **Description** |
+| :--- | :--- | :--- |
+| `signTransferAuthorization(p)` | `SignedAuthorization` | Sign a portable `TransferWithAuthorization`. Offline, no gas. |
+| `signReceiveAuthorization(p)` | `SignedAuthorization` | Same, but only the recipient (`to`) can submit it. |
+| `transferWithAuthorization(p)` | `Hash` | Submit a signed authorization, or sign and submit in one call. Anyone can submit. |
+| `receiveWithAuthorization(p)` | `Hash` | Submit as the recipient. The token checks `msg.sender` on-chain. |
+| `cancelAuthorization(p)` | `Hash` | Revoke an unused nonce. Can race a settlement already in flight. |
+| `prepareTransferWithAuthorization(p)` | `PreparedAuthorizationCall` | Sign and return `{ to, data, value, chainId, signed }` for a relayer to submit. |
+| `verifyAuthorization(p)` | `VerifyAuthorizationResult` | Check signer, nonce state, time window, balance, and an `eth_call` dry run, without gas. |
+| `getAuthorizationState(p)` | `boolean` | `true` once the nonce is used or cancelled. |
+| `getAuthorizationUsage(p)` | `AuthorizationUsage` | Find the transaction that consumed the nonce from the `AuthorizationUsed` event. No indexer needed. |
+
+`value` is a raw `bigint` in the token's smallest unit. USDT0 is 6 decimals as an ERC-20, unlike the 18-decimal native balance. `token` defaults to USDT0, and `nonce` defaults to 32 random bytes. The SDK reads the EIP-712 domain from the token (`eip712Domain()`, falling back to `name()` and version `"1"`) unless you pass `domain`. For PYUSD, pass `token: STABLE_PYUSD_ADDRESS`. No domain override is needed.
+
+The same actions ship as a standalone subpath that depends on viem only, with no bridge, swap, or earn code. Call them with any viem client, or attach them with `.extend(erc3009Actions)`:
+
+```ts
+import { erc3009Actions, signTransferAuthorization } from "@stablechain/sdk/erc3009";
+
+const signed = await signTransferAuthorization(walletClient, { to, value, validBefore });
+const client = walletClient.extend(erc3009Actions);
+```
+
+```text
+{ authorization: { from: "0xPayer", to: "0xVendor", value: 1250000n, validAfter: 0n, validBefore: 1767225600n, nonce: "0x..." }, signature: "0x...", v: 27, r: "0x...", s: "0x..." }
+```
+
+To relay without the payer holding gas, pass the output of `prepareTransferWithAuthorization` to the gas waiver in [`@stablechain/enterprise`](/en/reference/enterprise-sdk).
 
 ## `stable.earn`
 
@@ -556,7 +780,7 @@ Returns `MerklRewardsResult`.
 
 ### `Chain`
 
-Used by `quoteBridge` and `bridge`. Each entry has a corresponding `CHAIN_CONFIGS` entry. The two testnet entries are defined for completeness, but LI.FI rejects them: bridging works only between the mainnet chains.
+Used by the bridge methods. Each entry has a corresponding `CHAIN_CONFIGS` entry. LI.FI rejects the two testnet entries, so testnet bridges work on the OFT route only.
 
 | **Enum** | **Network** | **Chain ID** |
 | :--- | :--- | :--- |
@@ -571,6 +795,14 @@ Used by `quoteBridge` and `bridge`. Each entry has a corresponding `CHAIN_CONFIG
 | `Chain.Base` | Base | 8453 |
 | `Chain.BSC` | BNB Smart Chain | 56 |
 | `Chain.HyperEVM` | HyperEVM | 999 |
+| `Chain.Polygon` | Polygon | 137 |
+| `Chain.Plasma` | Plasma | 9745 |
+| `Chain.Optimism` | OP Mainnet | 10 |
+| `Chain.Unichain` | Unichain | 130 |
+| `Chain.Sei` | Sei | 1329 |
+| `Chain.Flare` | Flare | 14 |
+| `Chain.XLayer` | X Layer | 196 |
+| `Chain.Rootstock` | Rootstock | 30 |
 
 ## `CHAIN_CONFIGS`
 
@@ -588,23 +820,30 @@ console.log(CHAIN_CONFIGS[Chain.Stable]);
 
 ## `BRIDGE_CHAIN_CONFIGS`
 
-`Partial<Record<Chain, BridgeChainConfig>>`. Extends `ChainConfig` with the LayerZero fields the USDT0 route needs. Added in 1.0.4. Use it to check whether a chain can send over the USDT0 route before you call `bridge` with `route: "usdt0"`.
+`Partial<Record<Chain, BridgeChainConfig>>`. Extends `ChainConfig` with the LayerZero fields the OFT route needs. Added in 1.0.4. Use it to check whether a chain can send an asset over the OFT route before you call `bridge` with `route: "oft"`.
 
 | **Field** | **Type** | **Description** |
 | :--- | :--- | :--- |
 | `lzEid` | `number` | LayerZero V2 endpoint ID for the chain. |
-| `oftAdapter` | `Address?` | OFT adapter address. Absent on chains with no adapter deployed. |
-| `lzOutbound` | `boolean?` | `false` when the adapter exists but has no outbound send pathways configured. Absent means outbound works. |
+| `tokens` | `Partial<Record<BridgeAsset, BridgeTokenConfig>>` | The chain's OFT deployments, keyed by `"usdt0"`, `"xaut0"`, or `"pyusd"`. Each holds the token `address`, its `decimals`, the `oftAdapter`, `approvalRequired` (`true` on a lockbox chain), and optional `lzOutbound` and `minDeliverySec`. |
+| `oftAdapter` | `Address?` | The USDT0 adapter. Kept for compatibility: prefer `tokens.usdt0.oftAdapter`. |
+| `lzOutbound` | `boolean?` | `false` when the USDT0 adapter exists but has no outbound send pathways configured. Absent means outbound works. |
+| `blockTimeSec` | `number?` | Average block time, used by `estimateBridgeTime`. |
+| `minDeliverySec` | `number?` | Measured delivery floor for sends from this chain, used by `estimateBridgeTime`. |
+
+`bridgeAssetFor(config, token)` tells you which asset an address is on a chain:
 
 ```ts
-import { BRIDGE_CHAIN_CONFIGS, Chain } from "@stablechain/sdk";
+import { BRIDGE_CHAIN_CONFIGS, bridgeAssetFor, Chain } from "@stablechain/sdk";
 
 const src = BRIDGE_CHAIN_CONFIGS[Chain.Arbitrum];
-console.log(Boolean(src?.oftAdapter) && src?.lzOutbound !== false);
+console.log(src?.tokens.xaut0?.oftAdapter);
+console.log(bridgeAssetFor(src!, "0x40461291347e1eCbb09499F3371D3f17f10d7159"));
 ```
 
 ```text
-true
+0xf40542a7B66AD7C68C459EE3679635D2fDB6dF39
+xaut0
 ```
 
 ## Constants
@@ -612,17 +851,19 @@ true
 Canonical mainnet addresses, exported so you don't hard-code them.
 
 ```ts
-import { STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
+import { STABLE_PYUSD_ADDRESS, STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
 ```
 
 ```text
 STABLE_USDT_ADDRESS  0x779ded0c9e1022225f8e0630b35a9b54be713736
+STABLE_PYUSD_ADDRESS 0x28F1f38a9F7dB1f769A71aF0a13E8BACe2ab0E9f
 STABLE_VAULT_ADDRESS 0xb7Df8db22A5DBBFA9ebeb94b3910aec6a4f05c08
 ```
 
 | **Constant** | **Description** |
 | :--- | :--- |
 | `STABLE_USDT_ADDRESS` | USDT token address on Stable mainnet. |
+| `STABLE_PYUSD_ADDRESS` | PayPal USD (6 decimals) on Stable mainnet. Works with `transfer({ token })`, the `authorization` methods, and PYUSD-backed earn vaults. Added in 1.0.9. |
 | `STABLE_VAULT_ADDRESS` | Default Morpho V2 earn vault on Stable mainnet. Pass to `earn: { vault }`. |
 
 ## Errors
@@ -631,9 +872,9 @@ All SDK errors extend `StableError`, which extends viem's `BaseError`. Errors ca
 
 | **Class** | **Thrown when** | **Useful fields** |
 | :--- | :--- | :--- |
-| `StableValidationError` | A parameter fails validation (bad address, non-finite amount, unsupported chain, `route: "usdt0"` on a pair with no adapter or non-USDT0 tokens). | `field`, `value` |
+| `StableValidationError` | A parameter fails validation (bad address, non-finite amount, unsupported chain, `route: "oft"` on a pair with no adapter for the asset). | `field`, `value` |
 | `StableQuoteError` | A quote request fails. `provider` is `"lifi"`, `"layerzero"`, or `"uniswap"`. | `provider`, `httpStatus`, `providerCode`, `body` |
-| `StableTransactionError` | On-chain step fails: chain switch, approval, send, or revert. | `phase`, `txHash`, `chainId`, `revertReason` |
+| `StableTransactionError` | On-chain step fails: chain switch, signature, approval, send, or revert. | `phase`, `txHash`, `chainId`, `revertReason` |
 | `StableNetworkError` | An underlying HTTP/RPC call fails (e.g. the Morpho or Merkl API). | `url` |
 | `StableBulkError` | A `bulkDeposit` or `bulkWithdraw` run with `stopOnError: true` hits its first failure. | `results`, `succeeded`, `failed` |
 
