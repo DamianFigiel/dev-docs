@@ -1,14 +1,14 @@
 ---
 source_path: reference/sdk.mdx
-source_sha: 111bc9f1c770b2b81d1972c3b955107c41c81950
+source_sha: e3ddc2f3abece20d249ab43ebc6f218eaed24b7c
 title: "SDK 参考"
-description: "@stablechain/sdk 的完整参考：createStable、createStableReader、transfer、bridge、swap、earn 和 yield 方法、枚举以及错误类。"
+description: "有关 @stablechain/sdk 的完整参考：转账、跨链、兑换、ERC-3009 授权、收益和存取方法、枚举以及错误类。"
 diataxis: "reference"
 ---
 
 # SDK 参考
 
-`@stablechain/sdk` 的完整功能。这涵盖了来自 [`createStable`](#createstableconfig) 的签名客户端，来自 [`createStableReader`](#createstablereaderconfig) 的只读客户端，以及共享的枚举、常量和错误类。有关演练，请参阅 [SDK 快速入门](/cn/tutorial/sdk-quickstart)。有关以任务为中心的收益指南，请参阅 [使用 SDK 赚取收益](/cn/how-to/earn-yield)。
+`@stablechain/sdk` 的完整功能概览。这涵盖了来自 [`createStable`](#createstableconfig) 的签名客户端，来自 [`createStableReader`](#createstablereaderconfig) 的只读客户端，以及共享的枚举、常量和错误类。如需逐步指南，请参阅 [SDK 快速入门](/cn/tutorial/sdk-quickstart)。如需针对“赚取收益”的任务指南，请参阅 [使用 SDK 赚取收益](/cn/how-to/earn-yield)。
 
 ## 安装
 
@@ -23,12 +23,12 @@ added 2 packages, audited 3 packages in 2s
 `viem >= 2.0.0` 是一个对等依赖项。该包发布为 [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk)。
 
 :::note
-原生 USDT0 跨链路由和 `bridge` 上的 `route` 参数需要 1.0.4 或更高版本。Uniswap v3 互换需要 1.1.0 或更高版本。在早期版本上，`bridge`、`quoteSwap` 和 `swap` 总是通过 LI.FI。运行 `npm ls @stablechain/sdk` 以检查您的版本。
+原生的 USDT0 跨链路由以及 `bridge` 中的 `route` 参数需要 1.0.4 或更高版本。ERC-3009 授权、`estimateBridgeTime` 和 `trackBridge` 需要 1.0.5。XAUt0 跨链和 `route: "oft"` 需要 1.0.6，`prepareBridgeCalldata` 需要 1.0.7，而 PYUSD 需要 1.0.9。Uniswap v3 兑换需要 1.1.0 或更高版本。智能钱包客户端需要 1.2.0。在早期版本中，`bridge`、`quoteSwap` 和 `swap` 总是通过 LI.FI 进行。运行 `npm ls @stablechain/sdk` 以检查你所拥有的版本。
 :::
 
 ## `createStable(config)`
 
-构造一个 `StableClient`。返回一个包含 [`StableClient`](#stableclient) 下列出方法的对象。
+构建一个 `StableClient`。返回一个包含在 [`StableClient`](#stableclient) 下列出的方法的对象。
 
 ```ts
 import { createStable, Network } from "@stablechain/sdk";
@@ -37,7 +37,7 @@ const stable = createStable({ network: Network.Mainnet, account });
 ```
 
 ```text
-StableClient { transfer, quoteBridge, bridge, quoteSwap, swap, earn }
+StableClient { transfer, quoteBridge, bridge, prepareBridgeCalldata, estimateBridgeTime, trackBridge, quoteSwap, swap, authorization, earn }
 ```
 
 ### `StableConfig`
@@ -45,20 +45,49 @@ StableClient { transfer, quoteBridge, bridge, quoteSwap, swap, earn }
 | **字段** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
 | `network` | `Network` | `Network.Mainnet` | 目标网络。 |
-| `rpc` | `string` | `network` 的公共 RPC | RPC 覆盖。 |
+| `rpc` | `string` | `network` 的公共 RPC | Stable 链的 RPC 覆盖。 |
+| `rpcOverrides` | `Partial<Record<Chain, string>>` | 内置公共 RPC | 用于跨链桥的每链 RPC 端点，例如 `{ [Chain.Ethereum]: "https://..." }`。跨链桥在源链上读取和发送，这是 `rpc` 字段未覆盖的部分。于 1.0.7 版本添加。 |
 | `account` | `viem.Account` | | 服务器端签名者（例如 `privateKeyToAccount`）。 |
 | `transport` | `viem.Transport` | | 浏览器钱包传输（例如 `custom(window.ethereum)`）。 |
-| `walletClient` | `viem.WalletClient` | | 预构建的钱包客户端。优先于 `account` 和 `transport`。 |
-| `earn` | `{ vault: string }` | | Morpho V2 保险库配置。调用 `stable.earn` 存款、取款、赎回和准备 calldata 方法时需要。 |
-| `merklApiBase` | `string` | `https://api.merkl.xyz` | Merkl 奖励 API 基础 URL。覆盖以通过您自己的服务器代理并避免浏览器 CORS 限制。 |
+| `walletClient` | `StableWalletClient` | | 预构建客户端：viem `WalletClient` 或智能钱包客户端（Safe、Alchemy、EIP-5792），传入时无需类型转换。优先级高于 `account` 和 `transport`。请参阅 [智能钱包](#smart-wallets)。 |
+| `earn` | `{ vault: string }` | | Morpho V2 金库配置。调用 `stable.earn` 的存入、取出、赎回和准备 calldata 方法时需要。 |
+| `merklApiBase` | `string` | `https://api.merkl.xyz` | Merkl 奖励 API 基础 URL。通过自己的服务器进行代理以避免浏览器 CORS 限制时使用。 |
 
-提供 `account`、`transport` 或 `walletClient` 中的一个。`earn` 字段是可选的：转账、桥接和互换在没有它的情况下也能工作。保险库存款和取款需要它，如果您在没有配置保险库的情况下调用它们，SDK 会抛出 `StableValidationError`。
+提供 `account`、`transport` 或 `walletClient` 中的任意一个。如果 `walletClient` 无法发送交易（没有 `sendTransaction`、`sendCalls` 或 `sendUserOperation`），`createStable` 将抛出 `StableValidationError`。`earn` 字段是可选的：转账、跨链和兑换无需此配置。金库存入和取出需要此配置，如果你在未配置金库的情况下调用这些方法，SDK 将抛出 `StableValidationError`。
+
+### 智能钱包
+
+传入智能钱包的客户端作为 `walletClient`，SDK 会将每个操作作为一个原子批处理发送。`bridge`、`swap` 和 `earn.deposit` 将它们的 `approve` 和操作放入一个用户操作（User Operation）中，而不是两笔交易。`transfer`、`earn.withdraw`、`earn.redeem` 和 `earn.incentiveRewards.claim` 使用相同的路径。于 1.2.0 版本添加。SDK 不添加额外依赖：只需使用你已经在用的库来构建客户端即可。
+
+```ts
+import { createStable, Network } from "@stablechain/sdk";
+
+const stable = createStable({ network: Network.Mainnet, walletClient: smartAccountClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 }); // 授权 + 兑换，单批次处理
+```
+
+```text
+{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
+```
+
+SDK 会在运行时探测客户端并选择发送路径：
+
+| **客户端** | **发送方式** |
+| :--- | :--- |
+| viem 智能账户客户端 (`account.type === "smart"`，例如通过 permissionless 实现的 Safe) | 使用 `sendUserOperation`，然后检查用户操作的 `success`，而不只是捆绑交易的状态。 |
+| 具有 `sendCalls` 但没有 `sendTransaction` 的客户端 (Alchemy 智能钱包) | 使用 `sendCalls`，然后执行 `waitForCallsStatus`。 |
+| 报告该链 `atomic: "supported"` 的注入式钱包 (EIP-5792) | 使用 `sendCalls` 并设置 `forceAtomic: true`。 |
+| 其他任何情况，包括本地密钥或报告 `atomic: "ready"` 的钱包 | 一次一笔交易。SDK 从不要求钱包升级 EOA。 |
+
+`txHash` 是承载该批次的交易。SDK 不会在智能账户客户端上调用 `switchChain`。智能账户客户端绑定到一条链，因此从另一条链跨链需要该链的客户端：如果发送到错误的链，SDK 会抛出 `field: "walletClient"` 的 `StableValidationError`。`earn.deposit` 发送的是授权（approval）而不是 permit 签名，因为授权与操作同处一个批次中。
+
+关于使用 Safe 或 Alchemy 智能钱包的设置，请参阅 [在 viem 中使用 SDK](/cn/how-to/sdk-with-viem#smart-wallets)。
 
 ## `StableClient`
 
 ### `transfer(params)`
 
-在 Stable 上发送原生 USDT0 或任何 ERC-20。将钱包切换到 Stable 链，在缺失时获取链上代币小数位，并等待收据。
+在 Stable 上发送原生 USDT0 或任何 ERC-20 代币。将钱包切换到 Stable 链，在缺失时链上获取代币精度，并等待收据。
 
 ```ts
 const { txHash } = await stable.transfer({
@@ -74,17 +103,17 @@ const { txHash } = await stable.transfer({
 
 | **参数** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `from` | `string` | 发送者地址。 |
-| `to` | `string` | 接收者地址。 |
+| `from` | `string` | 发送方地址。 |
+| `to` | `string` | 接收方地址。 |
 | `amount` | `number` | 人类可读金额。 |
-| `token` | `string?` | ERC-20 合约地址。原生 USDT0 省略。 |
-| `tokenDecimals` | `number?` | 小数位。省略时链上获取。 |
+| `token` | `string?` | ERC-20 合约地址。若为原生 USDT0，请省略此参数。 |
+| `tokenDecimals` | `number?` | 精度。若省略，将从链上获取。 |
 
 返回 `OperationResult` (`{ txHash, toAmount? }`)。
 
 ### `quoteBridge(params)`
 
-预览桥接。只读。无签名，无 gas。
+预览跨链。只读。无签名，无 Gas 费用。接收与 [`bridge`](#bridgeparams) 相同的参数。
 
 ```ts
 const quote = await stable.quoteBridge({
@@ -97,28 +126,35 @@ const quote = await stable.quoteBridge({
 ```
 
 ```text
-{ toAmount: 99.73 }
+{ toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, oft: { ... }, srcGas: { ... }, totalCostWei: 52250000000000n, estimate: { seconds: 1170, source: "floor", ... } }
 ```
 
-返回 `BridgeQuote`。返回哪些字段取决于提供报价的路由：
+返回 `BridgeQuote`。在原生 OFT 路由上，报价已全面核算：`toAmount` 来自适配器自身的 `quoteOFT`，因此它是落地金额，已扣除任何 OFT 费用和精度转换造成的余数。在 LI.FI 路由上，只有 `toAmount` 返回，已扣除聚合器费用和滑点。
 
 | **字段** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `toAmount` | `number?` | 目的地金额。在 USDT0 路由上总是等于 `amount`（1:1，无协议费用）。LI.FI 路由上扣除聚合器费用和滑点后的净值。 |
-| `nativeFee` | `bigint?` | LayerZero 消息传递费用，以源链 gas 代币的 wei 为单位。仅限 USDT0 路由。 |
-| `lzTokenFee` | `bigint?` | 以 LZ 代币支付的费用，以 wei 为单位。仅限 USDT0 路由。SDK 使用 `payInLzToken: false` 报价，因此此值为 `0n`。 |
+| `toAmount` | `number?` | 接收方在目标链上收到的金额，人类可读。 |
+| `nativeFee` | `bigint?` | LayerZero 消息传递费用（报价），以源链 Gas 代币的 Wei 为单位。请向用户展示此项。仅限 OFT 路由。 |
+| `nativeFeeMax` | `bigint?` | 由 `feeBufferBps` 填充的 `nativeFee`：基于此报价构建的发送交易将携带的 `value`。请检查发送方的原生代币余额是否足够。仅限 OFT 路由。 |
+| `lzTokenFee` | `bigint?` | 以 LZ 代币支付的相同费用。始终为 `0n`，因为 SDK 使用 `payInLzToken: false` 进行报价。仅限 OFT 路由。 |
+| `oft` | `BridgeOftQuote?` | 适配器自身的统计信息：`amountSentLD`、`amountReceivedLD`、`fees[]` 以及路径的 `minAmountLD` / `maxAmountLD`。 |
+| `srcGas` | `BridgeGasEstimate?` | 源链执行成本：`gas`、`gasPriceWei`、`costWei` 和 `source`。 |
+| `totalCostWei` | `bigint?` | `srcGas.costWei + nativeFee`：即从发送方原生余额中扣除的总额。 |
+| `estimate` | `BridgeTimeEstimate?` | 送达时间。请参阅 [`estimateBridgeTime`](#estimatebridgetimeparams)。 |
 
-在 USDT0 路由上，`quoteBridge` 调用源 OFT 适配器上的 `quoteSend`。失败会抛出 `StableQuoteError`，其中 `provider: "layerzero"`。
+当 SDK 模拟了实际的 `send` 时，`srcGas.source` 为 `"simulated"`。当模拟回滚时（例如因为你在授权适配器之前进行了报价），它为 `"fallback"`，此时 `gas` 是典型的发送常量。当适配器或 RPC 无响应时，`oft` 和 `srcGas` 也会缺失，因此请将每个字段视为可选。
+
+在 OFT 路由上，失败的 `quoteSend` 会抛出 `provider: "layerzero"` 的 `StableQuoteError`。失败的 `quoteOFT` 只会从报价中丢弃 `oft`，但 `bridge` 和 `prepareBridgeCalldata` 将拒绝发送，因为其收据设定了滑点下限。
 
 :::note
-上面的示例引用了 USDT 到 USDT0，这是一个 LI.FI 路由。LI.FI 仅为主网链提供 [`Chain`](#chain) 枚举中的报价。`Chain.Sepolia` 和 `Chain.StableTestnet` 被 `StableQuoteError` 拒绝，并且 `CHAIN_CONFIGS` 中的一些代币地址（例如以太坊上的 USDT0）在 LI.FI 的报价拒绝列表中。如有疑问，请使用链的规范代币报价。
+LI.FI 仅为以太坊主网提供报价。`Chain.Sepolia` 和 `Chain.StableTestnet` 会因 `StableQuoteError` 而被拒绝，且某些代币地址在 LI.FI 的报价拒绝列表中。如有疑问，请使用该链的规范代币进行报价。
 
-USDT0 路由没有此类限制。它根据 OFT 适配器链上报价，因此它也适用于 `Chain.Sepolia` 和 `Chain.StableTestnet`。
+OFT 路由没有此类限制。它直接在链上针对 OFT 适配器进行报价，因此它也适用于 `Chain.Sepolia` 和 `Chain.StableTestnet`。
 :::
 
 ### `bridge(params)`
 
-通过原生 USDT0 OFT 路径或 LI.FI 聚合器跨链桥接代币。SDK 处理 ERC-20 批准并在发送前将钱包切换到源链。传递预先获取的 `quote` 以跳过内部报价调用。
+通过代币的原生 LayerZero OFT 网格或 LI.FI 聚合器跨链桥接代币。关于 SDK 如何选择路由，请参阅 [`BridgeRoute`](#bridgeroute)。SDK 会发送任何 ERC-20 授权，并在发送前将浏览器钱包切换到源链。传入预获取的 `quote` 可跳过报价步骤。
 
 ```ts
 const { txHash } = await stable.bridge({ ...bridgeParams, quote });
@@ -128,23 +164,152 @@ const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 { txHash: "0xabcd...7890" }
 ```
 
-| **参数** | **类型** | **描述** |
-| :--- | :--- | :--- |
-| `fromChain` | `Chain` | 源链。 |
-| `toChain` | `Chain` | 目标链。必须与 `fromChain` 不同。 |
-| `fromToken` | `string` | 源代币合约地址。 |
-| `toToken` | `string` | 目标代币合约地址。 |
-| `amount` | `number` | 人类可读金额。 |
-| `route` | `BridgeRoute?` | 要使用的桥接。默认为 `"auto"`。请参阅 [`BridgeRoute`](#bridgeroute)。 |
-| `fromDecimals` | `number?` | 源代币小数位。默认为 `6`。仅限 LI.FI 路由。USDT0 路由从 `CHAIN_CONFIGS` 读取小数位。 |
-| `recipient` | `string?` | 目标地址。默认为签名者。 |
-| `quote` | `BridgeQuote?` | 预先获取的报价。跳过内部报价调用。 |
+| **参数** | **类型** | **默认值** | **描述** |
+| :--- | :--- | :--- | :--- |
+| `fromChain` | `Chain` | | 源链。 |
+| `toChain` | `Chain` | | 目标链。必须与 `fromChain` 不同。 |
+| `fromToken` | `string` | | 源代币合约地址。 |
+| `toToken` | `string` | | 目标代币合约地址。 |
+| `amount` | `number` | | 人类可读金额。 |
+| `route` | `BridgeRoute?` | `"auto"` | 使用哪种跨链桥。请参阅 [`BridgeRoute`](#bridgeroute)。 |
+| `recipient` | `string?` | 签名者 | 目标地址。 |
+| `quote` | `BridgeQuote?` | | 预获取的报价。在 OFT 路由上，SDK 原样复用其消息传递费用和滑点下限。LI.FI 路由无论如何都会获取最新报价。 |
+| `fromDecimals` | `number?` | `6` | 源代币精度。仅限 LI.FI 路由。OFT 路由使用 `BRIDGE_CHAIN_CONFIGS` 中的精度，如果你传入的值不一致，将抛出 `StableValidationError`。 |
+| `dstNativeDrop` | `bigint?` | | 空投给接收方的目标链原生代币 Wei（“目标链 Gas”）。仅限 OFT 路由。 |
+| `feeBufferBps` | `number?` | `500` | 消息传递费用的填充比例（基点）。`0` 表示发送精确报价的费用。超出 0 到 10000 范围的值会报错。仅限 OFT 路由。 |
+| `refundAddress` | `string?` | 发送者 | LayerZero 返还多余消息传递费用的地址。仅限 OFT 路由。 |
 
-在 USDT0 路由上，当当前津贴不足时，`bridge` 为 OFT 适配器批准源 USDT0，然后调用 `send`，并将 LayerZero 费用作为 `msg.value` 附加。退款地址是签名者。
+返回 `OperationResult`。`txHash` 是源链交易。送达是异步的：请随后调用 [`trackBridge`](#trackbridgesrctxhash)。
+
+只有 lockbox 路径需要 ERC-20 额度：从以太坊发送的 USDT0 和 XAUt0，以及从 Sepolia 发送的 USDT0。其他所有部署都直接从调用者处销毁（burn），因此 SDK 会跳过额度读取和授权步骤。当 lockbox 额度不足但不为零时，SDK 会在发送 `approve(n)` 之前先发送 `approve(0)`，因为旧版 USDT 拒绝用非零值覆盖非零额度。
+
+:::note
+`send` 必须承担交易落地时路径所需的费用。如果 `msg.value` 不足，端点将以 `LZ_InsufficientFee` 回滚，且你会损失 Gas。如果金额过多，LayerZero 会将差额退还给 `refundAddress`。这就是为什么 `bridge` 会通过 `feeBufferBps` 对 `nativeFee` 进行填充。
+:::
+
+`dstNativeDrop` 已包含在 `nativeFee` 中，因此报价时应使用与发送时相同的值。每个路径的执行者都有空投上限。要求更多会导致报价抛出 `StableQuoteError` 而不是静默截断。
+
+```ts
+const params = { ...bridgeParams, dstNativeDrop: 10n ** 14n };
+const quote = await stable.quoteBridge(params);
+const { txHash } = await stable.bridge({ ...params, quote });
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
+
+### `prepareBridgeCalldata(params)`
+
+在不签名或发送的情况下构建跨链交易。当后端进行报价、构建和检查交易，而持有人钱包仅进行签名时使用。于 1.0.7 版本添加。仅限 OFT 路由：如果一对解析为 LI.FI，则会报错。
+
+```ts
+const built = await stable.prepareBridgeCalldata({
+  from: "0xUserWallet",
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // 以太坊上的 USDT
+  toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // Stable 上的 USDT0
+  amount: 100,
+});
+
+for (const step of built.steps) {
+  // 按顺序发送。在发送下一笔之前等待每笔收据。
+  await walletClient.sendTransaction(step);
+}
+```
+
+```text
+{ chainId: 1, asset: "usdt0", steps: [ { chainId: 1, to: "0xdAC1...1ec7", data: "0x095e...", value: 0n }, { chainId: 1, to: "0x6C96...1dee", data: "0xc7c7...", value: 43312500000000n } ], quote: { ... }, send: { ... } }
+```
+
+接收所有 [`bridge`](#bridgeparams) 参数，外加 `from`：即负责签名的地址。它的额度决定了 SDK 是否会添加授权步骤，并且它是默认的 `recipient` 和 `refundAddress`。
+
+返回 `BridgeCalldata`：
+
+| **字段** | **类型** | **描述** |
+| :--- | :--- | :--- |
+| `steps` | `BridgeCalldataStep[]` | 按顺序发送的交易，每一笔均为 `{ chainId, to, data, value }`。可能包含 `approve(0)`、`approve(n)`，随后是承载填充后消息费用的 `send` 交易。 |
+| `chainId` | `number` | 源链。所有步骤均在此链上发送。 |
+| `asset` | `"usdt0" \| "xaut0" \| "pyusd"` | 发送经过的 OFT 网格。 |
+| `quote` | `BridgeQuote` | 构建步骤所依据的报价，可以是用户提供的或即时读取的。 |
+| `send` | `object` | 解码后的 `send` 参数：`dstEid`、`recipient`、`to`、`amountLD`、`minAmountLD`、`extraOptions`、`nativeFee`、`lzTokenFee`、`refundAddress`。 |
+
+使用 `send` 来检查 SDK 构建的内容，而无需自行解码 calldata。`OFT_ADAPTER_ABI` 和 `buildLzOptions` 已导出以用于需要编码的检查：
+
+```ts
+import { OFT_ADAPTER_ABI } from "@stablechain/sdk";
+import { decodeFunctionData } from "viem";
+
+const { functionName } = decodeFunctionData({
+  abi: OFT_ADAPTER_ABI,
+  data: built.steps.at(-1)!.data as `0x${string}`,
+});
+```
+
+```text
+send
+```
+
+### `estimateBridgeTime(params)`
+
+在发送之前估算 OFT 跨链需要的时间。接收 `fromChain` 和 `toChain`，以及可选的 `fromToken` / `toToken`。送达时间因路径而异，且每种资产都有自己的路径，因此省略代币时默认为 USDT0 路径。对于没有 OFT 适配器的代币对，该方法会报错：LI.FI 报价自带 ETA。
+
+```ts
+const est = await stable.estimateBridgeTime({
+  fromChain: Chain.Stable,
+  toChain: Chain.Arbitrum,
+});
+
+console.log(`~${Math.round(est.seconds / 60)} min`);
+```
+
+```text
+~42 min
+```
+
+大部分等待时间是源链确定性（finality）。路径的 DVN 在发送交易在源链上确认达到 `confirmations` 个区块之前不会进行证明。返回 `BridgeTimeEstimate`：
+
+| **字段** | **类型** | **描述** |
+| :--- | :--- | :--- |
+| `seconds` | `number` | 估算值。请展示此值。 |
+| `source` | `"formula" \| "floor" \| "observed"` | 产生 `seconds` 的输入来源。 |
+| `formulaSeconds` | `number?` | 来自实时 ULN 配置的 LayerZero 估算：`源区块时间 × 确认数 + 目标区块时间 × (2 + DVN 数量)`。 |
+| `observedSeconds` | `number?` | 路径上近期消息的中位数送达时间（来自 LayerZero Scan）。提供以供参考。 |
+| `confirmations` | `number?` | DVN 等待的源区块数，从路径的 ULN 配置中读取。 |
+| `dvnCount` | `number?` | 验证路径的 DVN 数量。 |
+
+`seconds` 遵循公式。在以太坊、Arbitrum、Polygon、Bera 和 Flare 上，SDK 将其提高到测得的每链最低值并报告 `source: "floor"`，因为 DVN 证明和信标链最终性不在公式内。只有当无法读取 ULN 配置时，`source` 才为 `"observed"`。SDK 会缓存配置和中位数 5 分钟。调用 `clearBridgeEstimateCache()` 以重新获取。
+
+| **路径** | **确认数** | **典型送达时间** |
+| :--- | :--- | :--- |
+| Polygon 到 Stable | 32 | ~1 分钟 |
+| 以太坊到 Stable | 65 | ~19.5 分钟 |
+| Arbitrum 到 Stable | 60 | ~22.5 分钟 |
+| Optimism 到 Stable | 1000 | ~33 分钟 |
+| Stable 到任意链 | 3600 | ~42 分钟 |
+| HyperEVM 到 Stable | 43200 | ~12 小时 |
+
+数据为 2026 年 8 月 27 日读取的主网 USDT0 路径。以太坊上的 PYUSD 没有下限，约 3 分钟送达。
+
+### `trackBridge(srcTxHash)`
+
+通过 LayerZero Scan 追踪进行中的 OFT 跨链。Scan 尚未索引的消息会报告 `"pending"` 而不是报错，因此你可以直接在 `bridge` 调用后立即调用此方法。
+
+```ts
+const { txHash } = await stable.bridge(bridgeParams);
+const status = await stable.trackBridge(txHash);
+```
+
+```text
+{ state: "inflight", srcTxHash: "0xabcd...7890", elapsedSeconds: 1027, scanUrl: "https://layerzeroscan.com/tx/0xabcd...7890" }
+```
+
+返回 `BridgeStatus`。`state` 为 `"pending"`、`"inflight"`、`"delivered"` 或 `"failed"`。一旦送达，`dstTxHash` 将包含目标链交易哈希。`raw` 包含 LayerZero Scan 自身的状态字符串。
 
 ### `quoteSwap(params)`
 
-在 Stable 上报价互换而不发送交易。默认情况下，SDK 在 [规范 Uniswap v3 部署](/cn/reference/dexes)（[Stable Swap](https://swap.stable.xyz) 背后的合约）上定价交易。它为直接池中的每个费用等级调用 `QuoterV2`，以及通过 USDT0 的两池路由，并保留最佳输出。您支付池费用和 gas，没有聚合器费用。
+在 Stable 上报价兑换，无需发送交易。默认情况下，SDK 在 [规范的 Uniswap v3 部署](/cn/reference/dexes)（即 [Stable Swap](https://swap.stable.xyz) 背后的合约）上为交易定价。它为直接池中的每个手续费等级以及通过 USDT0 的双池路由调用 `QuoterV2`，并保留最优解。你只需支付池手续费和 Gas，无需支付额外聚合器费用。
 
 ```ts
 const quote = await stable.quoteSwap({
@@ -159,30 +324,30 @@ const quote = await stable.quoteSwap({
 { route: "uniswap", toAmount: 0.0241, toAmountMin: 0.0239, path: [{ tokenIn: "0x779D...", tokenOut: "0xB8CE...", fee: 500 }], fromAmount: 100000000n, fromToken: "0x779D...", approvalAddress: "0x32ea...", transactionRequest: { ... } }
 ```
 
-报价包含未签名交易和要批准的支出者。后端可以报价并将 `transactionRequest` 传递给钱包或 [gas 豁免](/cn/explanation/gas-waiver)。交易截止日期是报价后 20 分钟。
+报价包含未签名的交易和需要授权的支出方。后端可以报价并将 `transactionRequest` 交给钱包或 [Gas 豁免](/cn/explanation/gas-waiver)。交易的截止时间为报价后 20 分钟。
 
 返回 `SwapQuote`：
 
 | **字段** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `route` | `"uniswap" \| "lifi"` | 报价所针对的场所。 |
-| `toAmount` | `number` | 预期输出，以 `toToken` 小数位格式化。 |
+| `route` | `"uniswap" \| "lifi"` | 报价构建的场所。 |
+| `toAmount` | `number` | 预期输出，按 `toToken` 精度格式化。 |
 | `toAmountMin` | `number?` | 滑点后接受的最小输出。仅限 Uniswap 路由。 |
 | `path` | `{ tokenIn, tokenOut, fee }[]?` | 交易经过的池。仅限 Uniswap 路由。 |
 | `fromAmount` | `bigint` | 原始源金额。 |
-| `fromToken` | `string` | 要批准的 ERC-20。 |
-| `approvalAddress` | `string?` | ERC-20 批准的支出者（Uniswap 路由上的 `SwapRouter02`）。 |
-| `transactionRequest` | `{ to, data, value, gasLimit, chainId }` | 未签名的互换交易。Uniswap 路由上的 `gasLimit` 为 `""`：钱包在批准落地后估算 gas。 |
+| `fromToken` | `string` | 需要授权的 ERC-20。 |
+| `approvalAddress` | `string?` | ERC-20 授权的支出方（Uniswap 路由上的 `SwapRouter02`）。 |
+| `transactionRequest` | `{ to, data, value, gasLimit, chainId }` | 未签名的兑换交易。Uniswap 路由上的 `gasLimit` 为 `""`：钱包在授权落地后估算 Gas。 |
 
-没有流动性池的对会抛出 `StableQuoteError`，其中 `provider: "uniswap"` 和 `providerCode: "no_route"`。
+没有流动性池的代币对将抛出 `provider: "uniswap"` 和 `providerCode: "no_route"` 的 `StableQuoteError`。
 
 :::note
-Stable 的 Uniswap v3 池中的许多对的流动性仍然很薄。在向用户显示 `toAmount` 之前，请对照参考价格检查它，并保持 `slippageBps` 紧密。
+Stable 的 Uniswap v3 池中许多代币对的流动性仍然很薄。在向用户展示之前，请根据参考价格检查 `toAmount`，并将 `slippageBps` 设置得紧凑一些。
 :::
 
 ### `swap(params)`
 
-在 Stable 上互换代币。使用与 `quoteSwap` 相同的路由，当津贴不足时为精确数量批准路由器，并等待收据。传递预先获取的 `quote` 以跳过报价。要将代币移动到另一个链，请使用 [`bridge`](#bridgeparams)。
+在 Stable 上兑换代币。使用与 `quoteSwap` 相同的路由，在额度不足时授权额度，并等待收据。传入预获取的 `quote` 可跳过报价步骤。若要将代币移动到另一条链，请使用 [`bridge`](#bridgeparams)。
 
 ```ts
 const quote = await stable.quoteSwap({ fromToken, toToken, amount: 100 });
@@ -195,26 +360,26 @@ const { txHash, toAmount } = await stable.swap({ fromToken, toToken, amount: 100
 
 | **参数** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `fromToken` | `string` | | Stable 上的源 ERC-20 地址。对于原生 USDT0，请使用 USDT0 ERC-20 地址。 |
-| `toToken` | `string` | | Stable 上的目标 ERC-20 地址。 |
+| `fromToken` | `string` | | Stable 上的源 ERC-20 地址。原生 USDT0 请使用 USDT0 ERC-20 地址。 |
+| `toToken` | `string` | | 目标 ERC-20 地址。 |
 | `amount` | `number` | | 人类可读金额。 |
-| `fromDecimals` | `number?` | 链上 | 源代币小数位。从 Uniswap 路由上的代币读取。LI.FI 路由上默认为 `6`。 |
-| `toAddress` | `string?` | 签名者 | 接收者地址。 |
+| `fromDecimals` | `number?` | 链上读取 | 源代币精度。在 Uniswap 路由上从代币读取。在 LI.FI 路由上默认为 `6`。 |
+| `toAddress` | `string?` | 签名者 | 接收方地址。 |
 | `route` | `SwapRoute?` | `"auto"` | 场所。请参阅 [`SwapRoute`](#swaproute)。 |
-| `slippageBps` | `number?` | `50` | 以基点表示的最大滑点。设置 `toAmountMin`。仅限 Uniswap 路由。 |
-| `quote` | `SwapQuote?` | | 预先获取的报价。跳过报价。与报价的 `route` 冲突的 `route` 会抛出 `StableValidationError`。 |
+| `slippageBps` | `number?` | `50` | 最大滑点（基点）。设置 `toAmountMin`。仅限 Uniswap 路由。 |
+| `quote` | `SwapQuote?` | | 预获取的报价。跳过报价步骤。若 `route` 参数与报价中的 `route` 冲突，则会抛出 `StableValidationError`。 |
 
 ## `SwapRoute`
 
-`type SwapRoute = "auto" | "uniswap" | "lifi"`。通过 `route` 参数在 `swap` 和 `quoteSwap` 上设置。
+`type SwapRoute = "auto" | "uniswap" | "lifi"`。通过 `route` 参数在 `swap` 和 `quoteSwap` 中设置。
 
 | **值** | **行为** |
 | :--- | :--- |
 | `"auto"` | 默认值。与 `"uniswap"` 相同。 |
-| `"uniswap"` | Stable 的规范 Uniswap v3 部署。使用 `QuoterV2` 进行链上报价，并通过 `SwapRouter02` 进行互换，具有 `slippageBps` 限制和 20 分钟截止日期。适用于主网和测试网。 |
-| `"lifi"` | LI.FI 聚合器。添加 LI.FI 的费用（默认 0.25%），仅提供主网服务，并且在 Stable 上的 DEX 覆盖有限。 |
+| `"uniswap"` | Stable 的规范 Uniswap v3 部署。使用 `QuoterV2` 进行链上报价，并通过 `SwapRouter02` 进行兑换，带有 `slippageBps` 限制和 20 分钟截止时间。适用于主网和测试网。 |
+| `"lifi"` | LI.FI 聚合器。添加 LI.FI 的费用（默认 0.25%），仅限主网，且在 Stable 上的 DEX 覆盖范围有限。 |
 
-SDK 使用这些部署：
+SDK 使用以下部署：
 
 | **网络** | **`QuoterV2`** | **`SwapRouter02`** |
 | :--- | :--- | :--- |
@@ -223,68 +388,178 @@ SDK 使用这些部署：
 
 ## `BridgeRoute`
 
-`type BridgeRoute = "auto" | "usdt0" | "lifi"`。通过 `route` 参数在 `bridge` 和 `quoteBridge` 上设置。在 1.0.4 中添加。
+`type BridgeRoute = "auto" | "oft" | "usdt0" | "lifi"`。通过 `route` 参数在 `bridge`、`quoteBridge` 和 `prepareBridgeCalldata` 中设置。
 
 | **值** | **行为** |
 | :--- | :--- |
-| `"auto"` | 默认值。当两条链都有出站 OFT 适配器且 `fromToken` / `toToken` 是各自链的 USDT0 时，使用 USDT0 路由。否则，回退到 LI.FI。 |
-| `"usdt0"` | 强制使用原生 USDT0 LayerZero OFT 路径。当该对没有适配器或代币不是 USDT0 时，抛出 `StableValidationError`，而不是静默回退到收取费用的路由。 |
-| `"lifi"` | 强制使用 LI.FI 聚合器。将其用于非 USDT0 代币、没有适配器的链，或者当您想要更快的路径并接受费用时。 |
+| `"auto"` | 默认值。当两条链都部署了 `fromToken` 和 `toToken` 所命名的资产时使用 OFT 路由。否则回退到 LI.FI。 |
+| `"oft"` | 强制使用原生 LayerZero OFT 路由（USDT0、XAUt0 或 PYUSD）。如果代币对没有该资产的适配器，则抛出 `StableValidationError`，而不是回退到收费路由。于 1.0.6 版本添加。 |
+| `"usdt0"` | `"oft"` 的弃用别名。它不限制必须为 USDT0：资产由代币地址决定。 |
+| `"lifi"` | 强制使用 LI.FI 聚合器。用于其他代币、无适配器的链，或当你想要更快路径且接受费用时使用。 |
 
-两条路由在成本和速度之间进行权衡：
+两条路由在成本和速度之间权衡：
 
-| | **USDT0 (LayerZero OFT)** | **LI.FI** |
+| | **OFT (LayerZero)** | **LI.FI** |
 | :--- | :--- | :--- |
-| 机制 | 源链燃烧，目的链铸造 | 跨桥和 DEX 聚合 |
-| 代币 | 仅限 USDT0 到 USDT0 | LI.FI 支持的任何对 |
-| 收到金额 | 1:1，无协议费用 | 报价，扣除费用和滑点后的净额 |
-| 您支付 | 源链 gas 加上 LayerZero 消息传递费用 (`nativeFee`) | 源链 gas 加上聚合器费用 |
-| 速度 | 较慢，等待 DVN 验证 | 较快 |
-| 测试网 | 适用于 Sepolia 和 Stable 测试网 | 仅限主网链 |
+| 机制 | 源链销毁或锁定，目标链铸造 | 聚合跨链桥和 DEX |
+| 代币 | USDT0、XAUt0 或 PYUSD，必须为同种资产 | LI.FI 支持的任意对 |
+| 接收金额 | 1:1 扣除精度转换余数，无协议费 | 报价扣除手续费和滑点 |
+| 费用 | 源链 Gas 加 LayerZero 消息传递费 (`nativeFee`) | 源链 Gas 加聚合器手续费 |
+| 速度 | 较慢，等待源链确定性和 DVN 验证 | 较快 |
+| 测试网 | Sepolia 和 Stable Testnet 上的 USDT0 | 仅限主网链 |
+
+跨链桥保持在同一种资产的网格内。跨资产请求（例如输入 USDT0 输出 XAUt0）即为兑换，因此 `"auto"` 会将其发送至 LI.FI。
 
 ```ts
 const bridgeParams = {
   fromChain: Chain.Ethereum,
   toChain: Chain.Stable,
-  fromToken: "0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee", // 以太坊上的 USDT0
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // 以太坊上的 USDT (USDT0 lockbox)
   toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // Stable 上的 USDT0
   amount: 100,
-  route: "usdt0" as const,
+  route: "oft" as const,
 };
 
 const quote = await stable.quoteBridge(bridgeParams);
-const { txHash, toAmount } = await stable.bridge({ ...bridgeParams, quote });
+const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 ```
 
 ```text
-{ txHash: "0xabcd...7890", toAmount: 100 }
+{ txHash: "0xabcd...7890" }
 ```
 
-### USDT0 路由上的链
+:::warning
+在以太坊上，请传入规范的 USDT (`0xdAC17F958D2ee523a2206206994597C13D831ec7`) 作为 USDT0 代币。以太坊是 USDT0 的 lockbox 链：适配器在此托管 USDT 并在其他地方铸造 USDT0。适配器地址 (`0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee`) 并非代币，若对其使用 `route: "oft"` 将抛出 `StableValidationError`。
+:::
 
-`"auto"` 仅在部署了 OFT 适配器的链上选择 USDT0 路由。其余链将通过 LI.FI。
+### OFT 路由上的链
 
-| **链** | **USDT0 路由** |
-| :--- | :--- |
-| `Chain.Stable` | 是 |
-| `Chain.Ethereum` | 是 |
-| `Chain.Arbitrum` | 是 |
-| `Chain.Ink` | 是 |
-| `Chain.Bera` | 是 |
-| `Chain.MegaETH` | 是 |
-| `Chain.HyperEVM` | 是 |
-| `Chain.StableTestnet` | 是 |
-| `Chain.Sepolia` | 是 |
-| `Chain.Base` | 否，仅限 LI.FI |
-| `Chain.BSC` | 否，仅限 LI.FI |
+每种资产都有自己的适配器。当两条链都有该资产的条目时，该代币对将采用 OFT 路由。
+
+| **链** | **USDT0** | **XAUt0** | **PYUSD** |
+| :--- | :--- | :--- | :--- |
+| `Chain.Stable` | 是 | 是 | 是 |
+| `Chain.Ethereum` | 是 (lockbox) | 是 (lockbox) | 是 |
+| `Chain.Arbitrum` | 是 | 是 | |
+| `Chain.BSC` | | 是 | |
+| `Chain.HyperEVM` | 是 | 是 | |
+| `Chain.Ink` | 是 | 是 | |
+| `Chain.Plasma` | 是 | 是 | |
+| `Chain.Polygon` | 是 | 是 | |
+| `Chain.Bera` | 是 | | |
+| `Chain.Flare` | 是 | | |
+| `Chain.MegaETH` | 是 | | |
+| `Chain.Optimism` | 是 | | |
+| `Chain.Rootstock` | 是 | | |
+| `Chain.Sei` | 是 | | |
+| `Chain.Unichain` | 是 | | |
+| `Chain.XLayer` | 是 | | |
+| `Chain.StableTestnet` | 是 | | |
+| `Chain.Sepolia` | 是 (lockbox) | | |
+| `Chain.Base` | | | |
+
+`Chain.Base` 没有适配器，因此每个 Base 代币对都通过 LI.FI。BSC 有 XAUt0 但没有 USDT0，因此 BSC 的 USDT 跨链也通过 LI.FI。
+
+XAUt0（Tether Gold，6 位精度）于 1.0.6 版本添加。其八条链之间的每对路径都是双向联通的。PYUSD（PayPal USD，6 位精度）于 1.0.9 版本添加，仅在以太坊和 Stable 之间运行。两个 PYUSD 适配器均通过代币进行铸造和销毁，因此无需任何一方进行授权。
+
+```ts
+import { Chain, STABLE_PYUSD_ADDRESS } from "@stablechain/sdk";
+
+const { txHash } = await stable.bridge({
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0x6c3ea9036406852006290770BEdFcAbA0e23A0e8", // 以太坊上的 PYUSD
+  toToken: STABLE_PYUSD_ADDRESS,
+  amount: 100,
+});
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
 
 :::note
-阅读 `BRIDGE_CHAIN_CONFIGS` 而不是硬编码此表。具有 `oftAdapter` 且 `lzOutbound !== false` 的条目可以通过 USDT0 路由发送。
+PYUSD 适配器将每个方向的 24 小时限额定为 100,000,000 PYUSD。超过此限额的发送将回滚。其他 PYUSD 代币对会路由至 LI.FI，而上次检查时 LI.FI 在 Stable 上没有 PYUSD 流动性，因此这些报价会失败。
 :::
+
+请阅读 `BRIDGE_CHAIN_CONFIGS` 而不是硬编码此表格。请参阅 [`BRIDGE_CHAIN_CONFIGS`](#bridge_chain_configs)。
+
+## `stable.authorization`
+
+签名并结算 [ERC-3009](/cn/explanation/erc-3009) 转账。支付方线下签署 `TransferWithAuthorization` 且无需支付 Gas。任何一方（例如中继者、接收方或 [Gas 豁免](/cn/explanation/gas-waiver)）随后可在链上提交。Stable 上的 USDT0 和 PYUSD 原生实现了 ERC-3009。于 1.0.5 版本添加。
+
+```ts
+// 支付方：线下签名，然后通过 HTTP、二维码或 x402 传递结果
+const signed = await stable.authorization.signTransferAuthorization({
+  to: "0xVendor",
+  value: 1_250_000n, // 1.25 USDT0，原始 6 位精度单位
+  validBefore: BigInt(Math.floor(Date.now() / 1000) + 3600),
+});
+
+// 提交方：无 Gas 检查，然后结算
+const check = await stable.authorization.verifyAuthorization({ signed });
+if (check.ok) await stable.authorization.transferWithAuthorization({ signed });
+```
+
+```text
+0x5e1c...a9d0
+```
+
+| **方法** | **返回** | **描述** |
+| :--- | :--- | :--- |
+| `signTransferAuthorization(p)` | `SignedAuthorization` | 签署一个可移植的 `TransferWithAuthorization`。线下，无 Gas。 |
+| `signReceiveAuthorization(p)` | `SignedAuthorization` | 同上，但只有接收方 (`to`) 可以提交它。 |
+| `transferWithAuthorization(p)` | `Hash` | 提交已签名的授权，或在一次调用中完成签名并提交。任何人都可以提交。 |
+| `receiveWithAuthorization(p)` | `Hash` | 以接收方身份提交。代币在链上检查 `msg.sender`。 |
+| `cancelAuthorization(p)` | `Hash` | 撤销未使用的 nonce。可能与正在进行中的结算产生竞争。 |
+| `prepareTransferWithAuthorization(p)` | `PreparedAuthorizationCall` | 签署并返回 `{ to, data, value, chainId, signed }` 以供中继者提交。 |
+| `verifyAuthorization(p)` | `VerifyAuthorizationResult` | 检查签名者、nonce 状态、时间窗口、余额以及执行 `eth_call` 预运行，无需 Gas。 |
+| `getAuthorizationState(p)` | `boolean` | 一旦 nonce 被使用或取消，返回 `true`。 |
+| `getAuthorizationUsage(p)` | `AuthorizationUsage` | 从 `AuthorizationUsed` 事件中找到消耗该 nonce 的交易。无需索引器。 |
+
+`value` 是代币最小单位的原始 `bigint`。USDT0 作为 ERC-20 具有 6 位精度，不同于原生余额的 18 位精度。`token` 默认为 USDT0，`nonce` 默认为 32 字节随机数。除非你传入 `domain`，否则 SDK 会从代币读取 EIP-712 域（`eip712Domain()`，若失败则回退至 `name()` 和版本 `"1"`）。对于 PYUSD，请传入 `token: STABLE_PYUSD_ADDRESS`。无需域覆盖。
+
+这些操作作为独立的子路径提供，仅依赖 viem，不含跨链、兑换或存取代码。通过任意 viem 客户端调用它们，或使用 `.extend(erc3009Actions)` 附加它们：
+
+```ts
+import { erc3009Actions, signTransferAuthorization } from "@stablechain/sdk/erc3009";
+
+const signed = await signTransferAuthorization(walletClient, { to, value, validBefore });
+const client = walletClient.extend(erc3009Actions);
+```
+
+```text
+{ authorization: { from: "0xPayer", to: "0xVendor", value: 1250000n, validAfter: 0n, validBefore: 1767225600n, nonce: "0x..." }, signature: "0x...", v: 27, r: "0x...", s: "0x..." }
+```
+
+若要在支付方无 Gas 的情况下中继，请将 `prepareTransferWithAuthorization` 的输出传递给 [`@stablechain/enterprise`](/cn/reference/enterprise-sdk) 中的 Gas 豁免。
+
+### 合约签名者
+
+Safe、Alchemy 智能钱包或任何 ERC-1271 账户均可作为支付方。于 1.2.0 版本添加。当 `from` 包含代码时，USDT0 通过账户自身的 `isValidSignature` 检查签名。
+
+- **签名。** 若使用智能钱包客户端且没有 `account` 覆盖，`signTransferAuthorization`、`signReceiveAuthorization` 和 `cancelAuthorization` 将以该账户身份签名。结果带有 `signatureType: "erc1271"`，且完整的签名位于 `signature` 中。当签名不是 65 字节时，`v`、`r` 和 `s` 为 0。
+- **提交。** SDK 通过代币的 `bytes signature` 重载（导出为 `ERC3009_SIGNATURE_ABI`）提交合约签名，`prepareTransferWithAuthorization` 也编码该重载。智能钱包客户端以用户操作或 `sendCalls` 方式提交。
+- **验证。** `verifyAuthorization` 通过 ERC-1271 询问账户而不是恢复地址，并对正确的重载进行预运行。
+
+```ts
+const signed = await stable.authorization.signTransferAuthorization({ to, value, validBefore });
+console.log(signed.signatureType);
+```
+
+```text
+erc1271
+```
+
+:::warning
+账户必须在签名之前部署。代币要求账户检查签名，而未部署的账户无法回答，因此 SDK 会抛出 `field: "from"` 的 `StableValidationError`。请先从该账户发送一笔交易。
+:::
+
+传入 `account` 以使用 EOA 密钥签名。EIP-7702 账户的所有者仍可签署普通的 ECDSA，其代理会接受该签名。
 
 ## `stable.earn`
 
-将 USDT0 存入 Morpho V2 保险库以赚取收益，并领取 Merkl 激励奖励。所有方法都位于 `earn` 命名空间下，并且需要签名者。存款、取款、赎回和准备 calldata 方法还需要 [`StableConfig`](#stableconfig) 中的 `earn: { vault }`。
+向 Morpho V2 金库存入 USDT0 以赚取收益，并领取 Merkl 奖励。所有方法均位于 `earn` 命名空间下，且需要签名者。存入、取出、赎回和准备 calldata 方法还需要 [`StableConfig`](#stableconfig) 中的 `earn: { vault }` 配置。
 
 ```ts
 const stable = createStable({
@@ -298,11 +573,11 @@ const stable = createStable({
 stable.earn { deposit, bulkDeposit, withdraw, bulkWithdraw, redeem, forceWithdraw, forceRedeem, prepareDepositCalldata, prepareWithdrawCalldata, prepareRedeemCalldata, incentiveRewards }
 ```
 
-金额和份额计数是人类可读的数字。如果您省略资产和份额小数位，它们将从链上获取。存款、取款、赎回和强制方法返回 `EarnResult` (`{ txHash, idempotencyKey? }`) 并在解决前等待收据。批量方法返回 `BulkEarnResult`，`incentiveRewards.claim()` 返回 `MerklClaimResult`，如下文所述。
+金额和份额数量为人类可读的数字。省略时，资产和份额精度会在链上获取。存入、取出、赎回和强制方法返回 `EarnResult` (`{ txHash, idempotencyKey? }`) 并等待收据解析。批量方法返回 `BulkEarnResult`，`incentiveRewards.claim()` 返回 `MerklClaimResult`，具体见下文。
 
 ### `deposit(params)`
 
-将资产存入保险库。在一个调用中处理 ERC-20 批准（如果钱包支持，则为许可签名），然后是存款。
+向金库供应资产。单次调用中处理 ERC-20 授权（若钱包支持则为 permit 签名），随后进行存入。
 
 ```ts
 const { txHash } = await stable.earn.deposit({ amount: 100 });
@@ -314,16 +589,16 @@ const { txHash } = await stable.earn.deposit({ amount: 100 });
 
 | **参数** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `amount` | `number` | | 要存入的基础资产，人类可读。 |
-| `vault` | `string?` | 配置保险库 | 保险库地址覆盖。在跨多个保险库的 `bulkDeposit` 中，每个项目都需要。 |
-| `tokenDecimals` | `number?` | 链上 | 基础资产小数位。 |
-| `slippageTolerance` | `number?` | `0.0003` | 滑点百分比（例如 `0.003` = 0.3%）。默认为 Morpho 的 0.03%。 |
-| `depositBuffer` | `number?` | | 此存款可能消耗的保险库空闲流动性的最大分数（例如 `0.8` = 80%）。必须 `> 0` 且 `≤ 1`。如果超出，在发送前抛出。 |
-| `idempotencyKey` | `string?` | | 去重键。使用正在进行的键的第二次调用返回相同的 Promise。 |
+| `amount` | `number` | | 存入的底层资产，人类可读。 |
+| `vault` | `string?` | 配置金库 | 金库地址覆盖。在跨多个金库进行 `bulkDeposit` 时，每项均需指定。 |
+| `tokenDecimals` | `number?` | 链上读取 | 底层资产精度。 |
+| `slippageTolerance` | `number?` | `0.0003` | 以十进制表示的滑点（如 `0.003` = 0.3%）。默认为 Morpho 的 0.03%。 |
+| `depositBuffer` | `number?` | | 此存入操作允许占用的金库闲置流动性的最大比例（如 `0.8` = 80%）。必须 `> 0` 且 `≤ 1`。若超出，发送前抛出错误。 |
+| `idempotencyKey` | `string?` | | 去重键。第二次使用正在进行中的键调用将返回同一个 Promise。 |
 
 ### `withdraw(params)`
 
-提取给定数量的基础资产。当空闲保险库流动性不足时，SDK 会自动从保险库的适配器中解除分配以弥补差额。
+取出指定数量的底层资产。当金库闲置流动性不足时，SDK 会自动从金库的适配器中取消分配（deallocate）以覆盖差额。
 
 ```ts
 const { txHash } = await stable.earn.withdraw({ amount: 50 });
@@ -335,13 +610,13 @@ const { txHash } = await stable.earn.withdraw({ amount: 50 });
 
 | **参数** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `amount` | `number` | | 要提取的基础资产，人类可读。 |
-| `tokenDecimals` | `number?` | 链上 | 基础资产小数位。 |
+| `amount` | `number` | | 取出的底层资产，人类可读。 |
+| `tokenDecimals` | `number?` | 链上读取 | 底层资产精度。 |
 | `idempotencyKey` | `string?` | | 去重键。 |
 
 ### `redeem(params)`
 
-将一定数量的保险库份额赎回为基础资产。与 `withdraw` 一样，当空闲流动性不足时，它会自动从适配器中解除分配。
+将一定数量的金库份额赎回为底层资产。与 `withdraw` 一样，在闲置流动性不足时自动从适配器中取消分配。
 
 ```ts
 const { txHash } = await stable.earn.redeem({ shares: 25 });
@@ -353,13 +628,13 @@ const { txHash } = await stable.earn.redeem({ shares: 25 });
 
 | **参数** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `shares` | `number` | | 要赎回的保险库份额，人类可读。 |
-| `shareDecimals` | `number?` | 链上 | 保险库份额小数位。 |
+| `shares` | `number` | | 赎回的金库份额，人类可读。 |
+| `shareDecimals` | `number?` | 链上读取 | 金库份额精度。 |
 | `idempotencyKey` | `string?` | | 去重键。 |
 
 ### `bulkDeposit(items, options?)` / `bulkWithdraw(items, options?)`
 
-按顺序运行多个存款或取款。默认情况下，批处理尝试每个项目并返回部分结果。设置 `stopOnError: true` 以在第一次失败时停止并抛出 `StableBulkError`。
+按顺序运行多个存入或取出操作。默认情况下，批次尝试每一项并返回部分结果。设置 `stopOnError: true` 以在首次失败时停止并抛出 `StableBulkError`。
 
 ```ts
 const result = await stable.earn.bulkDeposit([
@@ -372,18 +647,18 @@ const result = await stable.earn.bulkDeposit([
 { results: [ { status: "fulfilled", txHash: "0x..." }, ... ], succeeded: 2, failed: 0 }
 ```
 
-`items` 是 `EarnDepositParams`（或 `EarnWithdrawParams`）的数组。`options` 接受：
+`items` 是 `EarnDepositParams`（或 `EarnWithdrawParams`）数组。`options` 接收：
 
 | **选项** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `idempotencyKey` | `string?` | | 批处理级别的去重键。 |
-| `stopOnError` | `boolean?` | `false` | 在第一次失败时停止并抛出 `StableBulkError`，而不是返回部分结果。 |
+| `idempotencyKey` | `string?` | | 批次级去重键。 |
+| `stopOnError` | `boolean?` | `false` | 在首次失败时停止并抛出 `StableBulkError`，而不是返回部分结果。 |
 
-返回 `BulkEarnResult` (`{ results, succeeded, failed, idempotencyKey? }`)。`results` 中的每个条目都是 `{ status: "fulfilled", txHash, vault?, idempotencyKey? }` 或 `{ status: "rejected", error, vault?, idempotencyKey? }`。
+返回 `BulkEarnResult` (`{ results, succeeded, failed, idempotencyKey? }`)。`results` 中的每一项要么是 `{ status: "fulfilled", txHash, vault?, idempotencyKey? }`，要么是 `{ status: "rejected", error, vault?, idempotencyKey? }`。
 
 ### `forceWithdraw(params)` / `forceRedeem(params)`
 
-强制取款或赎回，并显式控制首先解除分配哪些适配器头寸。当您需要自己选择源市场而不是 `withdraw` / `redeem` 中的自动选择时，请使用这些方法。
+以对首先取消分配哪些适配器头寸的显式控制来进行取出或赎回。当你需要自行选择源市场而不是由 `withdraw` / `redeem` 自动选择时使用这些方法。
 
 ```ts
 const { txHash } = await stable.earn.forceWithdraw({
@@ -396,17 +671,17 @@ const { txHash } = await stable.earn.forceWithdraw({
 { txHash: "0xabcd...7890" }
 ```
 
-两者都接受 `deallocations: ForceDeallocation[]` 数组和一个可选的 `tokenDecimals`（基础资产小数位，用于解除分配金额；如果省略则从链上获取）。`forceWithdraw` 接受 `amount`；`forceRedeem` 接受 `shares` 和可选的 `shareDecimals`。每个 `ForceDeallocation` 为：
+两者均接收 `deallocations: ForceDeallocation[]` 数组和一个可选的 `tokenDecimals`（用于取消分配金额的底层资产精度；省略时链上读取）。`forceWithdraw` 接收 `amount`；`forceRedeem` 接收 `shares` 和可选的 `shareDecimals`。每个 `ForceDeallocation` 为：
 
 | **字段** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `adapter` | `string` | 要解除分配的适配器合约。 |
-| `amount` | `number` | 要解除分配的金额，以基础资产单位表示。 |
-| `marketParams` | `object?` | 仅 Morpho Blue 市场适配器需要：`{ loanToken, collateralToken, oracle, irm, lltv }`（`lltv` 缩放 1e18）。保险库适配器省略。 |
+| `adapter` | `string` | 取消分配的适配器合约。 |
+| `amount` | `number` | 取消分配的数量，以底层资产为单位。 |
+| `marketParams` | `object?` | 仅 Morpho Blue 市场适配器需要：`{ loanToken, collateralToken, oracle, irm, lltv }` (`lltv` 需缩放 1e18)。金库适配器请省略。 |
 
 ### `prepareDepositCalldata(params)` / `prepareWithdrawCalldata(params)` / `prepareRedeemCalldata(params)`
 
-构建交易 calldata 而不签名或发送。使用这些方法通过中继器、gas 豁免流程或多重签名路由交易。
+构建交易 calldata 而不进行签名或发送。使用这些方法将交易路由至中继者、Gas 豁免流或多签钱包。
 
 ```ts
 const { steps, chainId } = await stable.earn.prepareDepositCalldata({ amount: 100 });
@@ -416,11 +691,11 @@ const { steps, chainId } = await stable.earn.prepareDepositCalldata({ amount: 10
 { steps: [ { to: "0x...", data: "0x...", value: 0n } ], chainId: 988 }
 ```
 
-`prepareDepositCalldata` 返回 `EarnDepositCalldata` (`{ steps, chainId }`)，其中 `steps` 是 `{ to, data, value }` 交易的有序列表：一个可选的代币批准，然后是存款。`prepareWithdrawCalldata` 和 `prepareRedeemCalldata` 返回 `EarnWithdrawCalldata` (`{ to, data, value, chainId }`)，一个单一交易。它们接受与其签名对应物相同的参数。
+`prepareDepositCalldata` 返回 `EarnDepositCalldata` (`{ steps, chainId }`)，其中 `steps` 是 `{ to, data, value }` 交易的有序列表：即可选的代币授权，随后是存入。`prepareWithdrawCalldata` 和 `prepareRedeemCalldata` 返回 `EarnWithdrawCalldata` (`{ to, data, value, chainId }`)，即单笔交易。它们接收与其签名对应方法相同的参数。
 
 ### `incentiveRewards`
 
-获取并领取签名者的 Merkl 奖励代币。这些方法需要签名者，但不需要 `earn` 保险库配置。
+为签名者获取并领取 Merkl 奖励代币。这些方法需要签名者，但不需要 `earn` 金库配置。
 
 ```ts
 const { rewards } = await stable.earn.incentiveRewards.fetch();
@@ -431,15 +706,15 @@ const { txHash, tokenCount } = await stable.earn.incentiveRewards.claim();
 { txHash: "0xabcd...7890", tokenCount: 1 }
 ```
 
-`fetch()` 返回 `MerklRewardsResult` (`{ chainId, rewards: MerklReward[] }`)，其中包含每种代币可净领取的金额。`claim()` 领取当前 Merkl Merkle 树中所有承诺的奖励，并返回 `MerklClaimResult` (`{ txHash, tokenCount }`)。
+`fetch()` 返回 `MerklRewardsResult` (`{ chainId, rewards: MerklReward[] }`)，包含每个代币的净可领取金额。`claim()` 领取当前 Merkl 默克尔树中提交的所有奖励，并返回 `MerklClaimResult` (`{ txHash, tokenCount }`)。
 
 :::note
-Merkl 大约每两小时将奖励提交到其 Merkle 树。仍在等待更新的奖励尚无法领取。调用 `claim()` 而没有可领取的奖励会抛出 `StableValidationError`。
+Merkl 大约每两小时将奖励提交至其默克尔树。尚处于 pending 状态的奖励目前无法领取。调用没有任何可领取奖励的 `claim()` 会抛出 `StableValidationError`。
 :::
 
 ## `createStableReader(config)`
 
-构造一个只读的 `StableReader` 用于保险库收益和仓位数据。不需要签名者，只需要您要读取的地址。
+构建用于获取金库收益和头寸数据的只读 `StableReader`。无需签名者，仅需你想读取的地址。
 
 ```ts
 import { createStableReader, Network } from "@stablechain/sdk";
@@ -459,8 +734,8 @@ StableReader { earn: { getYield, position, preview, withdrawability, incentiveRe
 
 | **字段** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
-| `address` | `string` | | 要读取其仓位和奖励的用户地址。必填。 |
-| `earn` | `{ vault: string }` | | 要读取的保险库。必填：如果缺少，`createStableReader` 将抛出 `StableValidationError`。 |
+| `address` | `string` | | 要读取头寸和奖励的用户地址。必填。 |
+| `earn` | `{ vault: string }` | | 要读取的金库。必填：缺失时 `createStableReader` 将抛出 `StableValidationError`。 |
 | `network` | `Network?` | `Network.Mainnet` | 目标网络。 |
 | `rpc` | `string?` | 公共 RPC | RPC 覆盖。 |
 | `merklApiBase` | `string?` | `https://api.merkl.xyz` | Merkl 奖励 API 基础 URL。 |
@@ -469,7 +744,7 @@ StableReader { earn: { getYield, position, preview, withdrawability, incentiveRe
 
 ### `getYield()`
 
-返回保险库当前的净年化收益率 (APY) 和费用明细。
+返回金库当前的净 APY 和费用明细。
 
 ```ts
 const vaultYield = await reader.earn.getYield();
@@ -479,11 +754,11 @@ const vaultYield = await reader.earn.getYield();
 { apy: 0.058, native: 0.041, rewards: [ { symbol: "MORPHO", address: "0x...", apr: 0.017 } ], performanceFee: 0.1, managementFee: 0 }
 ```
 
-返回 `VaultYield`。`apy` 是扣除费用（包括奖励加成）后的总净 APY；`native` 是不包括奖励的基础市场收益。所有值均为小数（`0.05` = 5%）。
+返回 `VaultYield`。`apy` 是扣除包含奖励提升在内的所有费用后的总净 APY；`native` 是不含奖励的底层市场收益。所有值均为十进制（`0.05` = 5%）。
 
 ### `position()`
 
-返回配置地址的当前保险库仓位。
+返回已配置地址当前的金库头寸。
 
 ```ts
 const position = await reader.earn.position();
@@ -493,11 +768,11 @@ const position = await reader.earn.position();
 { shares: 100000000n, sharesFormatted: 100, shareDecimals: 6, assets: 101.2, tokenDecimals: 6, assetAddress: "0x..." }
 ```
 
-返回 `VaultPosition`，其中包含原始 `shares` 余额、其格式化为人类可读的 `sharesFormatted` 值，以及这些份额以基础单位计的 `assets` 值。
+返回 `VaultPosition`，包含原始 `shares` 余额、其人类可读的 `sharesFormatted` 值，以及这些份额以底层单位计的 `assets` 值。
 
 ### `preview(params)`
 
-使用保险库的实时净年化收益率，预测某个金额在某个时间范围内的收益。
+使用金库的实时净 APY 预测一定金额在一段时间内的收益。
 
 ```ts
 const preview = await reader.earn.preview({ amount: 1000, horizonDays: 30 });
@@ -509,14 +784,14 @@ const preview = await reader.earn.preview({ amount: 1000, horizonDays: 30 });
 
 | **参数** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `amount` | `number` | 要预测的本金，人类可读。 |
-| `horizonDays` | `number` | 预测周期，以天为单位。 |
+| `amount` | `number` | 预测的本金，人类可读。 |
+| `horizonDays` | `number` | 预测周期（天数）。 |
 
 返回 `YieldPreview` (`{ projectedYield, apy, horizonDays }`)。
 
 ### `withdrawability(params)`
 
-检查一定数量是否可以立即从保险库的闲置流动性中提取。
+检查一定金额是否可以立即从金库的闲置流动性中取出。
 
 ```ts
 const status = await reader.earn.withdrawability({ amount: 5000 });
@@ -529,13 +804,13 @@ const status = await reader.earn.withdrawability({ amount: 5000 });
 | **参数** | **类型** | **默认值** | **描述** |
 | :--- | :--- | :--- | :--- |
 | `amount` | `number` | | 要测试的金额，人类可读。 |
-| `tokenDecimals` | `number?` | 链上 | 基础资产小数位。 |
+| `tokenDecimals` | `number?` | 链上读取 | 底层资产精度。 |
 
-返回 `WithdrawStatus` (`{ isInstant, availableLiquidity, tokenDecimals }`)。当 `isInstant` 为 `false` 时，提款需要适配器解除分配，`stable.earn.withdraw` 会自动处理。
+返回 `WithdrawStatus` (`{ isInstant, availableLiquidity, tokenDecimals }`)。当 `isInstant` 为 `false` 时，取出需要适配器取消分配，`stable.earn.withdraw` 会自动处理。
 
 ### `incentiveRewards.fetch()`
 
-读取配置地址的待处理 Merkl 奖励。与 `stable.earn.incentiveRewards.fetch` 对应的只读方法。
+读取已配置地址的待处理 Merkl 奖励。`stable.earn.incentiveRewards.fetch` 的只读对应方法。
 
 ```ts
 const { rewards } = await reader.earn.incentiveRewards.fetch();
@@ -558,25 +833,33 @@ const { rewards } = await reader.earn.incentiveRewards.fetch();
 
 ### `Chain`
 
-由 `quoteBridge` 和 `bridge` 使用。每个条目都有一个对应的 `CHAIN_CONFIGS` 条目。两个测试网条目是为了完整性而定义的，但 LI.FI 拒绝它们：桥接仅在主网链之间工作。
+供跨链桥方法使用。每个条目都有对应的 `CHAIN_CONFIGS` 条目。LI.FI 拒绝两个测试网条目，因此测试网跨链仅适用于 OFT 路由。
 
 | **枚举** | **网络** | **链 ID** |
 | :--- | :--- | :--- |
 | `Chain.Sepolia` | 以太坊 Sepolia | 11155111 |
-| `Chain.StableTestnet` | Stable 测试网 | 2201 |
-| `Chain.Stable` | Stable 主网 | 988 |
+| `Chain.StableTestnet` | Stable Testnet | 2201 |
+| `Chain.Stable` | Stable Mainnet | 988 |
 | `Chain.Ethereum` | 以太坊 | 1 |
 | `Chain.Arbitrum` | Arbitrum One | 42161 |
 | `Chain.Ink` | Ink | 57073 |
 | `Chain.Bera` | Berachain | 80094 |
 | `Chain.MegaETH` | MegaETH | 4326 |
 | `Chain.Base` | Base | 8453 |
-| `Chain.BSC` | BNB 智能链 | 56 |
+| `Chain.BSC` | BNB Smart Chain | 56 |
 | `Chain.HyperEVM` | HyperEVM | 999 |
+| `Chain.Polygon` | Polygon | 137 |
+| `Chain.Plasma` | Plasma | 9745 |
+| `Chain.Optimism` | OP Mainnet | 10 |
+| `Chain.Unichain` | Unichain | 130 |
+| `Chain.Sei` | Sei | 1329 |
+| `Chain.Flare` | Flare | 14 |
+| `Chain.XLayer` | X Layer | 196 |
+| `Chain.Rootstock` | Rootstock | 30 |
 
 ## `CHAIN_CONFIGS`
 
-`Partial<Record<Chain, ChainConfig>>` 以 `Chain` 枚举为键。每个条目公开 `id`、`rpc`、`usdt` 和 `decimals`。当您需要在支持的链上获取规范 USDT 地址而无需硬编码时使用它。
+由 `Chain` 枚举键入的 `Partial<Record<Chain, ChainConfig>>`。每个条目暴露 `id`、`rpc`、`usdt` 和 `decimals`。当你需要支持链上的规范 USDT 地址而不想硬编码时使用它。
 
 ```ts
 import { CHAIN_CONFIGS, Chain } from "@stablechain/sdk";
@@ -590,54 +873,63 @@ console.log(CHAIN_CONFIGS[Chain.Stable]);
 
 ## `BRIDGE_CHAIN_CONFIGS`
 
-`Partial<Record<Chain, BridgeChainConfig>>`。使用 USDT0 路由所需的 LayerZero 字段扩展了 `ChainConfig`。在 1.0.4 中添加。使用它来检查链是否可以通过 USDT0 路由发送，然后再调用 `bridge`，并设置 `route: "usdt0"`。
+`Partial<Record<Chain, BridgeChainConfig>>`。扩展了 `ChainConfig` 以包含 OFT 路由所需的 LayerZero 字段。于 1.0.4 版本添加。在调用带有 `route: "oft"` 的 `bridge` 之前，使用它检查链是否可以通过 OFT 路由发送资产。
 
 | **字段** | **类型** | **描述** |
 | :--- | :--- | :--- |
-| `lzEid` | `number` | 链的 LayerZero V2 端点 ID。 |
-| `oftAdapter` | `Address?` | OFT 适配器地址。在没有部署适配器的链上不存在。 |
-| `lzOutbound` | `boolean?` | 当适配器存在但没有配置出站发送路径时为 `false`。不存在表示出站正常工作。 |
+| `lzEid` | `number` | 该链的 LayerZero V2 端点 ID。 |
+| `tokens` | `Partial<Record<BridgeAsset, BridgeTokenConfig>>` | 该链的 OFT 部署，按 `"usdt0"`、`"xaut0"` 或 `"pyusd"` 键入。每个都包含代币 `address`、`decimals`、`oftAdapter`、`approvalRequired`（lockbox 链上为 `true`），以及可选的 `lzOutbound` 和 `minDeliverySec`。 |
+| `oftAdapter` | `Address?` | USDT0 适配器。为兼容性保留：建议优先使用 `tokens.usdt0.oftAdapter`。 |
+| `lzOutbound` | `boolean?` | 当 USDT0 适配器存在但未配置出站发送路径时为 `false`。缺失表示出站工作正常。 |
+| `blockTimeSec` | `number?` | 平均区块时间，由 `estimateBridgeTime` 使用。 |
+| `minDeliverySec` | `number?` | 该链发送的测得送达下限，由 `estimateBridgeTime` 使用。 |
+
+`bridgeAssetFor(config, token)` 告诉你地址在链上属于哪种资产：
 
 ```ts
-import { BRIDGE_CHAIN_CONFIGS, Chain } from "@stablechain/sdk";
+import { BRIDGE_CHAIN_CONFIGS, bridgeAssetFor, Chain } from "@stablechain/sdk";
 
 const src = BRIDGE_CHAIN_CONFIGS[Chain.Arbitrum];
-console.log(Boolean(src?.oftAdapter) && src?.lzOutbound !== false);
+console.log(src?.tokens.xaut0?.oftAdapter);
+console.log(bridgeAssetFor(src!, "0x40461291347e1eCbb09499F3371D3f17f10d7159"));
 ```
 
 ```text
-true
+0xf40542a7B66AD7C68C459EE3679635D2fDB6dF39
+xaut0
 ```
 
 ## 常量
 
-规范主网地址，已导出，因此您无需硬编码它们。
+规范的主网地址，已导出，无需硬编码。
 
 ```ts
-import { STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
+import { STABLE_PYUSD_ADDRESS, STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
 ```
 
 ```text
 STABLE_USDT_ADDRESS  0x779ded0c9e1022225f8e0630b35a9b54be713736
+STABLE_PYUSD_ADDRESS 0x28F1f38a9F7dB1f769A71aF0a13E8BACe2ab0E9f
 STABLE_VAULT_ADDRESS 0xb7Df8db22A5DBBFA9ebeb94b3910aec6a4f05c08
 ```
 
 | **常量** | **描述** |
 | :--- | :--- |
 | `STABLE_USDT_ADDRESS` | Stable 主网上的 USDT 代币地址。 |
-| `STABLE_VAULT_ADDRESS` | Stable 主网上默认的 Morpho V2 收益保险库。传递给 `earn: { vault }`。 |
+| `STABLE_PYUSD_ADDRESS` | Stable 主网上的 PayPal USD（6 位精度）。适用于 `transfer({ token })`、`authorization` 方法以及 PYUSD 支持的 earn 金库。于 1.0.9 版本添加。 |
+| `STABLE_VAULT_ADDRESS` | Stable 主网上的默认 Morpho V2 earn 金库。请传入 `earn: { vault }`。 |
 
 ## 错误
 
-所有 SDK 错误都扩展了 `StableError`，后者又扩展了 viem 的 `BaseError`。错误携带结构化元数据，因此您可以根据 `error.name` 或 `instanceof` 进行分支。
+所有 SDK 错误均继承自 `StableError`，后者扩展了 viem 的 `BaseError`。错误携带结构化元数据，因此你可以根据 `error.name` 或 `instanceof` 进行分支处理。
 
-| **类** | **抛出时** | **有用字段** |
+| **类** | **抛出场景** | **有用字段** |
 | :--- | :--- | :--- |
-| `StableValidationError` | 参数验证失败（地址错误、金额非有限、不支持的链、`route: "usdt0"` 在没有适配器或非 USDT0 代币的对上）。 | `field`, `value` |
+| `StableValidationError` | 参数验证失败（错误地址、非有限金额、不支持的链、在无适配器的代币对上使用 `route: "oft"`）。 | `field`, `value` |
 | `StableQuoteError` | 报价请求失败。`provider` 为 `"lifi"`、`"layerzero"` 或 `"uniswap"`。 | `provider`, `httpStatus`, `providerCode`, `body` |
-| `StableTransactionError` | 链上步骤失败：链切换、批准、发送或回滚。 | `phase`, `txHash`, `chainId`, `revertReason` |
+| `StableTransactionError` | 链上步骤失败：切换链、签名、授权、发送或回滚。 | `phase`, `txHash`, `chainId`, `revertReason` |
 | `StableNetworkError` | 底层 HTTP/RPC 调用失败（例如 Morpho 或 Merkl API）。 | `url` |
-| `StableBulkError` | 运行 `bulkDeposit` 或 `bulkWithdraw` 时，`stopOnError: true` 遇到第一个失败。 | `results`, `succeeded`, `failed` |
+| `StableBulkError` | 以 `stopOnError: true` 运行 `bulkDeposit` 或 `bulkWithdraw` 时遇到首次失败。 | `results`, `succeeded`, `failed` |
 
 ```ts
 import { StableTransactionError } from "@stablechain/sdk";
@@ -658,8 +950,8 @@ StableTransactionError: transfer: wallet rejected or failed to switch to chain 9
   Chain ID: 988
 ```
 
-## 下一步推荐
+## 下一步建议
 
-- [**SDK 快速入门**](/cn/tutorial/sdk-quickstart)：安装 SDK 并在测试网上运行您的第一次转账。
-- [**与 viem 结合使用**](/cn/how-to/sdk-with-viem)：在私钥、浏览器钱包和预构建签名者之间切换。
-- [**与 wagmi 结合使用**](/cn/how-to/sdk-with-wagmi)：使用 Hooks 将 SDK 连接到 React 应用程序。
+- [**SDK 快速入门**](/cn/tutorial/sdk-quickstart)：安装 SDK 并在测试网上运行你的第一次转账。
+- [**与 viem 配合使用**](/cn/how-to/sdk-with-viem)：在私钥、浏览器钱包和预构建签名者之间切换。
+- [**与 wagmi 配合使用**](/cn/how-to/sdk-with-wagmi)：通过 Hooks 将 SDK 集成到 React 应用中。

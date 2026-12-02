@@ -113,12 +113,12 @@ console.log("Bridge quote:", bridgeQuote);
 ```
 
 ```text
-Bridge quote: { toAmount: 99.73 }
+Bridge quote: { toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, estimate: { seconds: 1170, ... }, ... }
 ```
 
 Pass the quote into `stableMainnet.bridge({ ...params, quote })` to execute. The SDK handles approval and chain switching.
 
-Had you quoted USDT0 to USDT0 instead, the SDK would have taken the native USDT0 route: 1:1 with no protocol fee, and the quote would carry `nativeFee` and `lzTokenFee` for the LayerZero message instead of a reduced `toAmount`. That route also works on Sepolia and Stable Testnet. Set `route: "usdt0"` or `route: "lifi"` to force one. See [`BridgeRoute`](/en/reference/sdk#bridgeroute) for the tradeoff and per-chain support.
+On Ethereum, USDT is the token USDT0's OFT adapter locks, so this pair takes the native OFT route: 1:1 with no protocol fee. You pay source gas plus the LayerZero messaging fee in `nativeFee`, and `estimate` tells you how long delivery takes. The OFT route also works on Sepolia and Stable Testnet. Pairs without an OFT deployment go through LI.FI, which returns a `toAmount` net of its fee. Set `route: "oft"` or `route: "lifi"` to force one. See [`BridgeRoute`](/en/reference/sdk#bridgeroute) for the tradeoff and per-chain support.
 
 ## 5. Swaps
 

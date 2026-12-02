@@ -1,12 +1,12 @@
 ---
 title: "Use the SDK with viem"
-description: "Sign with @stablechain/sdk three ways: a private-key Account, a browser Transport, or a pre-built viem WalletClient."
+description: "Sign with @stablechain/sdk using a private-key Account, a browser Transport, a viem WalletClient, or a smart wallet."
 diataxis: "how-to"
 ---
 
 # Use the SDK with viem
 
-`@stablechain/sdk` is built on viem. `createStable` accepts three signing modes, and you pick one based on where the code runs: server-side with a private key, browser-side with the user's wallet, or with a `WalletClient` you've already constructed (for example, in a wagmi app).
+`@stablechain/sdk` is built on viem. `createStable` accepts three signing modes, and you pick one based on where the code runs: server-side with a private key, browser-side with the user's wallet, or with a client you've already constructed (a wagmi `WalletClient`, or a smart wallet such as a Safe).
 
 This guide shows each mode end-to-end.
 
@@ -101,6 +101,10 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 0x8f3a...2d41
 ```
 
+## Smart wallets
+
+Pass a smart wallet's client, such as a Safe through permissionless or an Alchemy smart wallet, as `walletClient`. The SDK sends each operation's approval and action as one atomic batch. Requires `@stablechain/sdk` 1.2.0 or later. For setup, see [Use the SDK with a smart wallet](/en/how-to/sdk-with-smart-wallets).
+
 ## Pick a mode
 
 | **Mode** | **Use when** |
@@ -108,9 +112,11 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 | `account` | Backend services, scripts, agents, anywhere you hold the key. |
 | `transport` | Browser apps that only call `transfer` with an explicit `from`. |
 | `walletClient` | You already have a configured `WalletClient` (wagmi, RainbowKit, ConnectKit). |
+| `walletClient` (smart wallet) | You want approvals and actions in one atomic batch from a Safe, an Alchemy smart wallet, or an EIP-5792 wallet. |
 
 ## Next recommended
 
+- [**Use with a smart wallet**](/en/how-to/sdk-with-smart-wallets): Batch approvals and actions from a Safe or an Alchemy smart wallet.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app through wagmi hooks.
 - [**SDK reference**](/en/reference/sdk): Every config field, method, enum, and error class.
 - [**SDK quickstart**](/en/tutorial/sdk-quickstart): Run your first transfer, bridge, and swap on testnet.

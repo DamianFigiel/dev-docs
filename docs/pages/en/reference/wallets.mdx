@@ -266,7 +266,7 @@ Alchemy provides the core AA infrastructure and APIs needed to deploy smart acco
 - Gas abstraction tooling
 - Scalable infra for smart wallet developers
 
-**Get started**: Use the [Alchemy smart account SDK](https://docs.alchemy.com) to deploy ERC-4337 smart accounts and configure a paymaster for sponsored gas on Stable.
+**Get started**: Use the [Alchemy smart account SDK](https://docs.alchemy.com) to deploy ERC-4337 smart accounts and configure a paymaster for sponsored gas on Stable. To send transfers, bridges, swaps, and earn deposits from an Alchemy smart wallet, pass its client to the [Stable SDK](/en/how-to/sdk-with-smart-wallets).
 
 **Docs**\
 [https://docs.alchemy.com](https://docs.alchemy.com)
@@ -324,6 +324,8 @@ The canonical contracts are deployed at their deterministic addresses for versio
 | MultiSendCallOnly  | `0x9641d764fc13c8B624c04430C7356C1C7C8102e2` |
 
 Fund the Safe with USDT0 before your first transaction, since USDT0 is the gas asset on Stable.
+
+To send transfers, bridges, swaps, and earn deposits from a Safe as single batched user operations, pass a permissionless Safe client to the [Stable SDK](/en/how-to/sdk-with-smart-wallets).
 
 **Passkeys**
 

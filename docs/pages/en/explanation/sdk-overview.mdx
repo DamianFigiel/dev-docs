@@ -1,6 +1,6 @@
 ---
 title: "Stable SDK"
-description: "Use the typed TypeScript SDK to transfer USDT0, bridge between chains, swap tokens, and earn vault yield on Stable in a few lines."
+description: "Use the typed TypeScript SDK to transfer, bridge, swap, sign ERC-3009 authorizations, and earn vault yield on Stable."
 diataxis: "explanation"
 ---
 
@@ -31,9 +31,12 @@ txHash: 0x8f3a...2d41
 ## What the SDK does
 
 - **`transfer`**: send native USDT0 or any ERC-20 on Stable. Gas is paid in USDT0 automatically.
-- **`quoteBridge` / `bridge`**: cross-chain transfers over the native USDT0 bridge or the LI.FI aggregator. The route is picked for you, or you force one. Approval and chain switching are handled internally.
+- **`quoteBridge` / `bridge`**: cross-chain transfers of USDT0, XAUt0, and PYUSD over their native LayerZero OFT bridges, or of any token over the LI.FI aggregator. The route is picked for you, or you force one. Approval and chain switching are handled internally.
+- **`prepareBridgeCalldata`, `estimateBridgeTime`, `trackBridge`**: build a bridge for another wallet to sign, estimate its delivery time before sending, and follow it until it lands.
 - **`quoteSwap` / `swap`**: same-chain token swaps on Stable's canonical Uniswap v3 deployment, with slippage protection and ERC-20 approval handled internally. No aggregator fee.
+- **`authorization`**: sign [ERC-3009](/en/explanation/erc-3009) transfers offline and settle them later, so the payer pays no gas. Also shipped as the standalone `@stablechain/sdk/erc3009` subpath.
 - **`earn`**: supply USDT0 into a Morpho V2 vault to earn yield, withdraw or redeem, and claim Merkl incentive rewards. Approvals and adapter deallocations are handled for you.
+- **Smart wallets**: pass a Safe, an Alchemy smart wallet, or an EIP-5792 wallet as `walletClient`, and each operation's approval and action go out as one atomic batch. Added in 1.2.0.
 - **`createStableReader`**: a read-only client for vault APY, your position, yield projections, and instant-withdrawability checks. No signer required.
 
 The SDK is published on npm as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk) and requires `viem >= 2.0.0` as a peer dependency.
@@ -41,12 +44,12 @@ The SDK is published on npm as [`@stablechain/sdk`](https://www.npmjs.com/packag
 ## Two bridge routes
 
 :::note
-The native USDT0 route landed in version 1.0.4. Before that, every bridge went through LI.FI.
+The native USDT0 route landed in version 1.0.4, XAUt0 in 1.0.6, and PYUSD in 1.0.9. Before 1.0.4, every bridge went through LI.FI.
 :::
 
-`bridge` speaks the native USDT0 path directly. It calls LayerZero's OFT adapter on the source chain, which burns USDT0 there and mints it on the destination, so you receive the full amount 1:1 with no protocol fee. You pay source gas plus the LayerZero messaging fee, and you wait for DVN verification. The LI.FI route is the alternative: it handles any token pair and settles faster, but the aggregator takes a fee.
+`bridge` speaks each token's native OFT path directly. It calls LayerZero's OFT adapter on the source chain, which burns or locks the token there and mints it on the destination, so you receive the full amount 1:1 with no protocol fee. You pay source gas plus the LayerZero messaging fee, and you wait for DVN verification. The LI.FI route is the alternative: it handles any token pair and settles faster, but the aggregator takes a fee.
 
-By default the SDK picks for you. It uses the USDT0 route when both chains have an OFT adapter and the tokens on each side are that chain's USDT0, and falls back to LI.FI otherwise. Set `route` to override:
+By default the SDK picks for you. It uses the OFT route when both chains deploy the asset the token addresses name (USDT0, XAUt0, or PYUSD), and falls back to LI.FI otherwise. Set `route` to override:
 
 ```ts
 import { Chain } from "@stablechain/sdk";
@@ -54,21 +57,21 @@ import { Chain } from "@stablechain/sdk";
 const { txHash } = await stable.bridge({
   fromChain: Chain.Ethereum,
   toChain: Chain.Stable,
-  fromToken: "0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee", // USDT0 on Ethereum
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // USDT on Ethereum (USDT0 lockbox)
   toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // USDT0 on Stable
   amount: 100,
-  route: "usdt0",
+  route: "oft",
 });
 ```
 
 ```text
-{ txHash: "0xabcd...7890", toAmount: 100 }
+{ txHash: "0xabcd...7890" }
 ```
 
-Forcing `"usdt0"` throws `StableValidationError` when the pair has no adapter, rather than quietly falling back to a route that charges a fee. Forcing `"lifi"` is the escape hatch when you need speed or a non-USDT0 token. For the per-chain support table and the fee fields a quote returns, see the [SDK reference](/en/reference/sdk#bridgeroute).
+Forcing `"oft"` throws `StableValidationError` when the pair has no adapter, rather than quietly falling back to a route that charges a fee. `"usdt0"` is a deprecated alias for it. Forcing `"lifi"` is the escape hatch when you need speed or another token. For the per-chain support table and the fee fields a quote returns, see the [SDK reference](/en/reference/sdk#bridgeroute).
 
 :::note
-`Chain.Base` and `Chain.BSC` have no USDT0 OFT adapter, so they always route through LI.FI. The USDT0 route is also the only one that works on testnet, since LI.FI serves mainnet chains only.
+`Chain.Base` has no OFT adapter, and `Chain.BSC` has XAUt0 but no USDT0, so those pairs route through LI.FI. The OFT route is also the only one that works on testnet, since LI.FI serves mainnet chains only.
 :::
 
 ## When to use it (and when not to)
@@ -76,7 +79,7 @@ Forcing `"usdt0"` throws `StableValidationError` when the pair has no adapter, r
 Use the SDK when you want a typed, opinionated client that hides routing and approval boilerplate. Drop down to raw viem or ethers when you need direct control over transaction construction, custom gas strategies, or contract calls outside transfer / bridge / swap.
 
 :::note
-The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`).
+The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`). From 1.2.0, a smart wallet client (a Safe, an Alchemy smart wallet, or an EIP-5792 wallet) sends each operation's approval and action as one atomic batch.
 :::
 
 ## Start here
@@ -84,8 +87,9 @@ The SDK signs with any viem-compatible signer: a private-key `Account`, a browse
 - [**Quickstart**](/en/tutorial/sdk-quickstart): Install the SDK and run your first transfer, bridge, and swap on testnet.
 - [**Earn yield with the SDK**](/en/how-to/earn-yield): Deposit into a vault, read your APY and position, withdraw, and claim rewards.
 - [**SDK reference**](/en/reference/sdk): Every method, config option, enum, and error class.
-- [**Use with viem**](/en/how-to/sdk-with-viem): Server-side accounts, browser wallets, and bring-your-own `WalletClient`.
+- [**Use with viem**](/en/how-to/sdk-with-viem): Server-side accounts, browser wallets, smart wallets, and bring-your-own `WalletClient`.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app with `useWalletClient` and hooks.
+- [**Use with a smart wallet**](/en/how-to/sdk-with-smart-wallets): Batch approvals and actions from a Safe or an Alchemy smart wallet.
 
 ## Next recommended
 

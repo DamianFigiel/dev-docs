@@ -1,20 +1,20 @@
 ---
 source_path: how-to/sdk-with-viem.mdx
-source_sha: 141bdb5bdea2236e28807894262564e14fdfded7
-title: "将 SDK 与 viem 结合使用"
-description: "使用 @stablechain/sdk 签署有三种方式：私钥账户、浏览器传输或预构建的 viem WalletClient。"
+source_sha: a535f0da2a161efa5191b880e3a4d1b1b2dfa06d
+title: "在 viem 中使用 SDK"
+description: "通过私钥 Account、浏览器 Transport、viem WalletClient 或智能钱包使用 @stablechain/sdk 进行签名。"
 diataxis: "how-to"
 ---
 
-# 将 SDK 与 viem 结合使用
+# 在 viem 中使用 SDK
 
-`@stablechain/sdk` 构建于 viem 之上。`createStable` 接受三种签名模式，您可以根据代码运行环境进行选择：服务器端使用私钥，浏览器端使用用户钱包，或使用您已构建的 `WalletClient`（例如，在 wagmi 应用程序中）。
+`@stablechain/sdk` 构建于 viem 之上。`createStable` 接受三种签名模式，你可以根据代码运行环境进行选择：服务端（使用私钥）、浏览器端（使用用户的钱包），或者使用你已构建的客户端（如 wagmi 的 `WalletClient` 或 Safe 等智能钱包）。
 
-本指南将端到端地展示每种模式。
+本指南将演示每种模式的完整操作流程。
 
-## 服务器端：私钥 `Account`
+## 服务端：私钥 `Account`
 
-使用 viem 的 `privateKeyToAccount` 通过后端持有的私钥进行签名。
+使用 viem 的 `privateKeyToAccount` 方法，通过后端持有的私钥进行签名。
 
 ```ts
 import "dotenv/config";
@@ -43,7 +43,7 @@ console.log(txHash);
 
 ## 浏览器端：来自钱包的 `Transport`
 
-将 `custom(window.ethereum)`（或任何 EIP-1193 provider）作为 `transport` 传递。SDK 会从 transport 构建一个 `WalletClient`，并以您传递给 `transfer` 的 `from` 地址进行签名。
+将 `custom(window.ethereum)`（或任何 EIP-1193 提供程序）作为 `transport` 传入。SDK 会从该传输层构建一个 `WalletClient`，并使用你在 `transfer` 中传入的 `from` 地址进行签名。
 
 ```ts
 import { createStable, Network } from "@stablechain/sdk";
@@ -54,7 +54,7 @@ const stable = createStable({
   transport: custom(window.ethereum),
 });
 
-const [from] = await window.ethereum.request({ method: "eth_requestAccounts" });
+const [from] = await window.ethereum.request({ method: "eth_requestERC20Accounts" });
 
 const { txHash } = await stable.transfer({
   from,
@@ -68,16 +68,16 @@ const { txHash } = await stable.transfer({
 ```
 
 :::warning
-传输模式仅涵盖 `transfer`，因为 `transfer` 接受一个明确的 `from`。`swap`、`quoteSwap`、`bridge` 和 `earn` 方法会从 `account` 或 `walletClient` 读取签名者地址，当两者都未设置时会抛出 `StableValidationError`。对于这些方法，请改为从相同的 provider 构建 `WalletClient`（下一节）。
+Transport 模式仅适用于 `transfer`，因为 `transfer` 显式接受一个 `from` 参数。`swap`、`quoteSwap`、`bridge` 和 `earn` 方法会从 `account` 或 `walletClient` 中读取签名者地址，如果两者均未设置，则会抛出 `StableValidationError`。对于这些操作，请改为使用相同的提供程序构建一个 `WalletClient`（见下一节）。
 :::
 
 :::warning
-使用浏览器钱包时，`transfer`、`bridge` 和 `swap` 会调用 `switchChain` 将钱包切换到正确的网络。如果用户拒绝，SDK 将抛出 `StableTransactionError`，`phase` 为 `"switch_chain"`。请捕获此错误并向用户显示重试选项。私钥 `account` 会跳过切换，并为交易指定的链进行签名。
+在使用浏览器钱包时，`transfer`、`bridge` 和 `swap` 会调用 `switchChain` 以将钱包切换到正确的网络。如果用户拒绝，SDK 将抛出包含 `phase: "switch_chain"` 的 `StableTransactionError`。请捕获该错误并提示用户重试。使用私钥 `account` 模式则会跳过切换网络，直接在交易指定的链上进行签名。
 :::
 
-## 引入您自己的 `WalletClient`
+## 使用你自己的 `WalletClient`
 
-当您已经有一个 `WalletClient`（例如，来自 wagmi 或自定义签名器）时，可以直接传递它。它会优先于 `account` 和 `transport`。
+如果你已经拥有一个 `WalletClient`（例如来自 wagmi 或自定义签名器），可以直接将其传入。它的优先级高于 `account` 和 `transport`。
 
 ```ts
 import { createStable, Network } from "@stablechain/sdk";
@@ -103,16 +103,77 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 0x8f3a...2d41
 ```
 
-## 选择模式
+## 智能钱包
 
-| **模式** | **何时使用** |
+将智能钱包的客户端作为 `walletClient` 传入。SDK 会将每个操作作为一个原子批处理发送，因此 swap 的 `approve` 和 swap 操作会在同一个用户操作中完成。需要 `@stablechain/sdk` 1.2.0 或更高版本。SDK 不会添加额外依赖：请自行安装智能钱包库。
+
+:::code-group
+```ts [Safe (permissionless)]
+import { createStable, Network } from "@stablechain/sdk";
+import { createSmartAccountClient } from "permissionless";
+import { toSafeSmartAccount } from "permissionless/accounts";
+import { createPublicClient, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { stable as stableChain } from "viem/chains";
+
+const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+const publicClient = createPublicClient({ chain: stableChain, transport: http() });
+
+const safe = await toSafeSmartAccount({ client: publicClient, owners: [owner], version: "1.4.1" });
+const walletClient = createSmartAccountClient({
+  account: safe,
+  chain: stableChain,
+  bundlerTransport: http(process.env.BUNDLER_URL),
+});
+
+const stable = createStable({ network: Network.Mainnet, walletClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
+```
+
+```ts [Alchemy 智能钱包]
+import { createStable, Network } from "@stablechain/sdk";
+import { alchemyWalletTransport, createSmartWalletClient } from "@alchemy/wallet-apis";
+import { privateKeyToAccount } from "viem/accounts";
+import { stable as stableChain } from "viem/chains";
+
+const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+
+const walletClient = createSmartWalletClient({
+  transport: alchemyWalletTransport({ apiKey: process.env.ALCHEMY_API_KEY }),
+  chain: stableChain,
+  signer: owner,
+});
+
+const stable = createStable({ network: Network.Mainnet, walletClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
+```
+:::
+
+```text
+{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
+```
+
+`txHash` 是执行该批处理的交易哈希。两个客户端都接受可选的 paymaster 来代付 gas。通过 EIP-5792 报告原子批处理的浏览器钱包也可以直接使用单个批处理，无需额外设置。有关 SDK 如何选择发送路径的详细信息，请参阅参考文档中的 [Smart wallets](/cn/reference/sdk#smart-wallets)。
+
+:::warning
+智能账户客户端绑定在特定的某一条链上。如需从其他链进行跨链（bridge），请为该链构建对应的客户端。SDK 在发送时如果发现链不匹配，会抛出 `StableValidationError`。
+:::
+
+:::note
+智能钱包客户端通过 Bundler 或钱包 API 发送请求，这些接口不支持 `eth_call`。请通过 Public Client 读取链状态，或在 `createStable` 中传入 `rpc` 地址。
+:::
+
+## 模式选择
+
+| **模式** | **使用场景** |
 | :--- | :--- |
-| `account` | 后端服务、脚本、代理，以及您持有私钥的任何地方。 |
-| `transport` | 仅使用明确的 `from` 调用 `transfer` 的浏览器应用程序。 |
-| `walletClient` | 您已经有配置好的 `WalletClient`（wagmi、RainbowKit、ConnectKit）。 |
+| `account` | 后端服务、脚本、代理程序，或任何你可以安全持有私钥的地方。 |
+| `transport` | 仅调用 `transfer`（包含显式 `from` 地址）的浏览器应用。 |
+| `walletClient` | 你已经拥有一个配置好的 `WalletClient`（如 wagmi、RainbowKit、ConnectKit）。 |
+| `walletClient` (智能钱包) | 你希望通过 Safe、Alchemy 智能钱包或 EIP-5792 钱包，将授权和操作合并为一次原子批处理。 |
 
-## 推荐的下一步
+## 下一步推荐
 
-- [**与 wagmi 结合使用**](/cn/how-to/sdk-with-wagmi)：通过 wagmi 钩子将 SDK 接入 React 应用程序。
-- [**SDK 参考**](/cn/reference/sdk)：每个配置字段、方法、枚举和错误类。
-- [**SDK 快速入门**](/cn/tutorial/sdk-quickstart)：在测试网上运行您的第一次转账、跨链和兑换。
+- [**配合 wagmi 使用**](/cn/how-to/sdk-with-wagmi)：通过 wagmi hook 将 SDK 集成到 React 应用中。
+- [**SDK 参考文档**](/cn/reference/sdk)：查看所有配置项、方法、枚举和错误类。
+- [**SDK 快速入门**](/cn/tutorial/sdk-quickstart)：在测试网上运行你的第一次转账、跨链和兑换操作。
