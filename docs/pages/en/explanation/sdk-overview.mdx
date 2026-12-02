@@ -78,7 +78,7 @@ Forcing `"oft"` throws `StableValidationError` when the pair has no adapter, rat
 Use the SDK when you want a typed, opinionated client that hides routing and approval boilerplate. Drop down to raw viem or ethers when you need direct control over transaction construction, custom gas strategies, or contract calls outside transfer / bridge / swap.
 
 :::note
-The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`).
+The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`). From 1.2.0, a smart wallet client (a Safe, an Alchemy smart wallet, or an EIP-5792 wallet) sends each operation's approval and action as one atomic batch.
 :::
 
 ## Start here
@@ -86,7 +86,7 @@ The SDK signs with any viem-compatible signer: a private-key `Account`, a browse
 - [**Quickstart**](/en/tutorial/sdk-quickstart): Install the SDK and run your first transfer, bridge, and swap on testnet.
 - [**Earn yield with the SDK**](/en/how-to/earn-yield): Deposit into a vault, read your APY and position, withdraw, and claim rewards.
 - [**SDK reference**](/en/reference/sdk): Every method, config option, enum, and error class.
-- [**Use with viem**](/en/how-to/sdk-with-viem): Server-side accounts, browser wallets, and bring-your-own `WalletClient`.
+- [**Use with viem**](/en/how-to/sdk-with-viem): Server-side accounts, browser wallets, smart wallets, and bring-your-own `WalletClient`.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app with `useWalletClient` and hooks.
 
 ## Next recommended

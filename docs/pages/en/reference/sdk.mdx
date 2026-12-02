@@ -21,7 +21,7 @@ added 2 packages, audited 3 packages in 2s
 `viem >= 2.0.0` is a peer dependency. The package is published as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk).
 
 :::note
-The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. ERC-3009 authorizations, `estimateBridgeTime`, and `trackBridge` require 1.0.5. XAUt0 bridging and `route: "oft"` require 1.0.6, `prepareBridgeCalldata` 1.0.7, and PYUSD 1.0.9. Uniswap v3 swaps require version 1.1.0 or later. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
+The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. ERC-3009 authorizations, `estimateBridgeTime`, and `trackBridge` require 1.0.5. XAUt0 bridging and `route: "oft"` require 1.0.6, `prepareBridgeCalldata` 1.0.7, and PYUSD 1.0.9. Uniswap v3 swaps require version 1.1.0 or later. Smart wallet clients require 1.2.0. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
 :::
 
 ## `createStable(config)`
@@ -47,11 +47,39 @@ StableClient { transfer, quoteBridge, bridge, prepareBridgeCalldata, estimateBri
 | `rpcOverrides` | `Partial<Record<Chain, string>>` | Built-in public RPCs | Per-chain RPC endpoints for bridges, e.g. `{ [Chain.Ethereum]: "https://..." }`. A bridge reads and sends on its source chain, which `rpc` doesn't cover. Added in 1.0.7. |
 | `account` | `viem.Account` |  | Server-side signer (e.g. `privateKeyToAccount`). |
 | `transport` | `viem.Transport` |  | Browser-wallet transport (e.g. `custom(window.ethereum)`). |
-| `walletClient` | `viem.WalletClient` |  | Pre-built wallet client. Takes precedence over `account` and `transport`. |
+| `walletClient` | `StableWalletClient` |  | Pre-built client: a viem `WalletClient`, or a smart wallet client (Safe, Alchemy, EIP-5792) passed without a cast. Takes precedence over `account` and `transport`. See [Smart wallets](#smart-wallets). |
 | `earn` | `{ vault: string }` |  | Morpho V2 vault config. Required to call `stable.earn` deposit, withdraw, redeem, and prepare-calldata methods. |
 | `merklApiBase` | `string` | `https://api.merkl.xyz` | Merkl rewards API base URL. Override to proxy through your own server and avoid browser CORS limits. |
 
-Provide one of `account`, `transport`, or `walletClient`. The `earn` field is optional: transfer, bridge, and swap work without it. Vault deposits and withdrawals require it, and the SDK throws `StableValidationError` if you call them without a configured vault.
+Provide one of `account`, `transport`, or `walletClient`. `createStable` throws `StableValidationError` for a `walletClient` that has no way to send (no `sendTransaction`, `sendCalls`, or `sendUserOperation`). The `earn` field is optional: transfer, bridge, and swap work without it. Vault deposits and withdrawals require it, and the SDK throws `StableValidationError` if you call them without a configured vault.
+
+### Smart wallets
+
+Pass a smart wallet's client as `walletClient`, and the SDK sends each operation as one atomic batch. `bridge`, `swap`, and `earn.deposit` put their `approve` and the action in a single user operation instead of two transactions. `transfer`, `earn.withdraw`, `earn.redeem`, and `earn.incentiveRewards.claim` use the same path. Added in 1.2.0. The SDK adds no dependency: build the client with the library you already use.
+
+```ts
+import { createStable, Network } from "@stablechain/sdk";
+
+const stable = createStable({ network: Network.Mainnet, walletClient: smartAccountClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 }); // approve + swap, one batch
+```
+
+```text
+{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
+```
+
+The SDK probes the client at runtime and picks the send path:
+
+| **Client** | **Sends with** |
+| :--- | :--- |
+| viem smart account client (`account.type === "smart"`, such as a Safe through permissionless) | `sendUserOperation`, then checks the user operation's `success`, not only the bundle transaction's status. |
+| Client with `sendCalls` but no `sendTransaction` (Alchemy smart wallet) | `sendCalls`, then `waitForCallsStatus`. |
+| Injected wallet that reports `atomic: "supported"` for the chain (EIP-5792) | `sendCalls` with `forceAtomic: true`. |
+| Anything else, including a local key or a wallet that reports `atomic: "ready"` | One transaction at a time. The SDK never asks a wallet to upgrade an EOA. |
+
+`txHash` is the transaction that carried the batch. The SDK doesn't call `switchChain` on a smart account client. A smart account client is bound to one chain, so bridging from another chain needs a client for that chain: the SDK throws `StableValidationError` with `field: "walletClient"` rather than send on the wrong one. `earn.deposit` sends an approval instead of a permit signature, since the approval rides in the same batch.
+
+For setup with a Safe or an Alchemy smart wallet, see [Use the SDK with viem](/en/how-to/sdk-with-viem#smart-wallets).
 
 ## `StableClient`
 
@@ -503,6 +531,29 @@ const client = walletClient.extend(erc3009Actions);
 ```
 
 To relay without the payer holding gas, pass the output of `prepareTransferWithAuthorization` to the gas waiver in [`@stablechain/enterprise`](/en/reference/enterprise-sdk).
+
+### Contract signers
+
+A Safe, an Alchemy smart wallet, or any ERC-1271 account can be the payer. Added in 1.2.0. When `from` has code, USDT0 checks the signature through the account's own `isValidSignature`.
+
+- **Signing.** With a smart wallet client and no `account` override, `signTransferAuthorization`, `signReceiveAuthorization`, and `cancelAuthorization` sign as the account. The result carries `signatureType: "erc1271"` and the whole signature in `signature`. `v`, `r`, and `s` are zero when the signature isn't 65 bytes.
+- **Submitting.** The SDK submits a contract signature through the token's `bytes signature` overload (exported as `ERC3009_SIGNATURE_ABI`), and `prepareTransferWithAuthorization` encodes that overload too. A smart wallet client submits as a user operation or `sendCalls`.
+- **Verifying.** `verifyAuthorization` asks the account through ERC-1271 instead of recovering an address, and dry-runs the right overload.
+
+```ts
+const signed = await stable.authorization.signTransferAuthorization({ to, value, validBefore });
+console.log(signed.signatureType);
+```
+
+```text
+erc1271
+```
+
+:::warning
+The account must be deployed before it signs. The token asks the account to check the signature, which an undeployed account can't answer, so the SDK throws `StableValidationError` with `field: "from"`. Send any transaction from the account first.
+:::
+
+Pass `account` to sign with an EOA key instead. The owner of an EIP-7702 account can still sign plain ECDSA, which its delegate accepts.
 
 ## `stable.earn`
 

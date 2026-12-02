@@ -1,12 +1,12 @@
 ---
 title: "Use the SDK with viem"
-description: "Sign with @stablechain/sdk three ways: a private-key Account, a browser Transport, or a pre-built viem WalletClient."
+description: "Sign with @stablechain/sdk using a private-key Account, a browser Transport, a viem WalletClient, or a smart wallet."
 diataxis: "how-to"
 ---
 
 # Use the SDK with viem
 
-`@stablechain/sdk` is built on viem. `createStable` accepts three signing modes, and you pick one based on where the code runs: server-side with a private key, browser-side with the user's wallet, or with a `WalletClient` you've already constructed (for example, in a wagmi app).
+`@stablechain/sdk` is built on viem. `createStable` accepts three signing modes, and you pick one based on where the code runs: server-side with a private key, browser-side with the user's wallet, or with a client you've already constructed (a wagmi `WalletClient`, or a smart wallet such as a Safe).
 
 This guide shows each mode end-to-end.
 
@@ -101,6 +101,66 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 0x8f3a...2d41
 ```
 
+## Smart wallets
+
+Pass a smart wallet's client as `walletClient`. The SDK sends each operation as one atomic batch, so a swap's `approve` and swap land in a single user operation. Requires `@stablechain/sdk` 1.2.0 or later. The SDK adds no dependency: install the smart wallet library yourself.
+
+:::code-group
+```ts [Safe (permissionless)]
+import { createStable, Network } from "@stablechain/sdk";
+import { createSmartAccountClient } from "permissionless";
+import { toSafeSmartAccount } from "permissionless/accounts";
+import { createPublicClient, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { stable as stableChain } from "viem/chains";
+
+const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+const publicClient = createPublicClient({ chain: stableChain, transport: http() });
+
+const safe = await toSafeSmartAccount({ client: publicClient, owners: [owner], version: "1.4.1" });
+const walletClient = createSmartAccountClient({
+  account: safe,
+  chain: stableChain,
+  bundlerTransport: http(process.env.BUNDLER_URL),
+});
+
+const stable = createStable({ network: Network.Mainnet, walletClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
+```
+
+```ts [Alchemy smart wallet]
+import { createStable, Network } from "@stablechain/sdk";
+import { alchemyWalletTransport, createSmartWalletClient } from "@alchemy/wallet-apis";
+import { privateKeyToAccount } from "viem/accounts";
+import { stable as stableChain } from "viem/chains";
+
+const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
+
+const walletClient = createSmartWalletClient({
+  transport: alchemyWalletTransport({ apiKey: process.env.ALCHEMY_API_KEY }),
+  chain: stableChain,
+  signer: owner,
+});
+
+const stable = createStable({ network: Network.Mainnet, walletClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
+```
+:::
+
+```text
+{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
+```
+
+`txHash` is the transaction that carried the batch. Both clients accept an optional paymaster to sponsor gas. A browser wallet that reports atomic batching through EIP-5792 also gets one batch, with no extra setup. See [Smart wallets](/en/reference/sdk#smart-wallets) in the reference for how the SDK picks the send path.
+
+:::warning
+A smart account client is bound to one chain. To bridge from another chain, build a client for that chain. The SDK throws `StableValidationError` rather than send from the wrong one.
+:::
+
+:::note
+Smart wallet clients send through a bundler or a wallet API, which doesn't answer `eth_call`. Read chain state through a public client, or pass `rpc` to `createStable`.
+:::
+
 ## Pick a mode
 
 | **Mode** | **Use when** |
@@ -108,6 +168,7 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 | `account` | Backend services, scripts, agents, anywhere you hold the key. |
 | `transport` | Browser apps that only call `transfer` with an explicit `from`. |
 | `walletClient` | You already have a configured `WalletClient` (wagmi, RainbowKit, ConnectKit). |
+| `walletClient` (smart wallet) | You want approvals and actions in one atomic batch from a Safe, an Alchemy smart wallet, or an EIP-5792 wallet. |
 
 ## Next recommended
 
