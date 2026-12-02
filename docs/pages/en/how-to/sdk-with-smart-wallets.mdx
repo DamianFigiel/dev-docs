@@ -136,13 +136,16 @@ https://testnet.stablescan.xyz/tx/0x4b7e...c210
 `stable.authorization` signs as the smart account itself. USDT0 checks the signature through the account's `isValidSignature` (ERC-1271), so the account can pay with an [ERC-3009](/en/explanation/erc-3009) authorization that anyone submits.
 
 ```ts
+const USDT0 = "0x78Cf24370174180738C5B8E352B6D14c83a6c9A9"; // USDT0 on Stable Testnet
+
 const signed = await stable.authorization.signTransferAuthorization({
+  token: USDT0,
   to: "0xVendor",
   value: 1_250_000n, // 1.25 USDT0, raw 6-decimal units
   validBefore: BigInt(Math.floor(Date.now() / 1000) + 3600),
 });
 
-const check = await stable.authorization.verifyAuthorization({ signed });
+const check = await stable.authorization.verifyAuthorization({ token: USDT0, signed });
 console.log(signed.signatureType, check.ok);
 ```
 
@@ -153,6 +156,46 @@ erc1271 true
 :::warning
 The account must be deployed before it signs an authorization. The token asks the account to check the signature, and an undeployed account can't answer, so the SDK throws `StableValidationError` with `field: "from"`. Send any transaction from the account first, such as the transfer in step 4.
 :::
+
+:::note
+The `authorization` methods default `token` to mainnet USDT0, even on a `Network.Testnet` client. On testnet, pass `token` on every call.
+:::
+
+## Use a passkey as the owner
+
+A Safe's owner can be a passkey: a WebAuthn credential such as Touch ID, Windows Hello, or a security key. Every user operation and every ERC-3009 authorization is then a device prompt, and no private key exists. The SDK needs no change, because it only sees the Safe's client.
+
+Create the credential once and store its `id` and `publicKey`. Then make it the Safe's owner and point the Safe at the P-256 verifier deployed on Stable:
+
+```ts
+import { toSafeSmartAccount } from "permissionless/accounts";
+import { createWebAuthnCredential, entryPoint07Address, toWebAuthnAccount } from "viem/account-abstraction";
+
+const credential = await createWebAuthnCredential({ name: "My app" }); // device prompt
+const passkey = toWebAuthnAccount({ credential });
+
+const safe = await toSafeSmartAccount({
+  client: publicClient,
+  owners: [passkey],
+  version: "1.4.1",
+  entryPoint: { address: entryPoint07Address, version: "0.7" },
+  safeP256VerifierAddress: "0xc2b78104907F722DABAc4C69f826a522B2754De4", // Daimo P-256 verifier
+});
+
+console.log(safe.address);
+```
+
+```text
+0x83E5...67Bd
+```
+
+Build the client and call the SDK exactly as in steps 2 to 5. The first operation deploys the Safe and registers the passkey with `SafeWebAuthnSharedSigner`, so the Safe needs no signer contract per credential.
+
+:::warning
+Always pass `safeP256VerifierAddress`. permissionless defaults to Safe's P-256 verifier at `0xA86e0054C51E4894D88762a017ECc5E5235f5DBA`, which isn't deployed on Stable mainnet or testnet. With the default, every passkey signature fails and the bundler rejects every user operation. The Daimo verifier above is deployed on both networks.
+:::
+
+The passkey is bound to your app's domain (the WebAuthn relying party), so a credential created on `localhost` doesn't work on your production domain. The `examples/core` app in the SDK repository has a Passkey tab that runs this flow on testnet.
 
 ## How the SDK picks the send path
 
