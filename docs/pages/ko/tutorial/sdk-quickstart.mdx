@@ -1,23 +1,23 @@
 ---
 source_path: tutorial/sdk-quickstart.mdx
-source_sha: 45ac4e8890b38a2dbbba6ac27b412c15d3e1bbbe
+source_sha: 8755c85c37a6601464b0fa8b058765dddf87aa31
 title: "SDK 퀵스타트"
-description: "Stable SDK를 설치하고, 테스트넷에서 첫 USDT0 전송을 보내고, 메인넷 브릿지 견적을 미리 봅니다."
+description: "Stable SDK를 설치하고, 테스트넷에서 첫 USDT0 전송을 보내고, 메인넷 브릿지 견적을 확인해 보세요."
 diataxis: "tutorial"
 ---
 
 # SDK 퀵스타트
 
-`@stablechain/sdk`를 설치하고, 개인 키로 서명된 클라이언트를 생성하고, Stable 테스트넷에서 USDT0 전송을 보내고, 메인넷 브릿지 견적을 가져옵니다. 총 소요 시간: 약 5분.
+`@stablechain/sdk`를 설치하고, 프라이빗 키로 서명된 클라이언트를 생성하여 Stable 테스트넷에서 USDT0를 전송하고, 메인넷 브릿지 견적을 가져와 보겠습니다. 소요 시간: 약 5분.
 
 :::note
-Stable은 USDT0을 가스 토큰으로 사용합니다. 거래를 위해서는 테스트넷 USDT0만 있으면 됩니다. 별도의 기본 자산을 자금으로 조달할 필요는 없습니다.
+Stable은 가스 토큰으로 USDT0를 사용합니다. 트랜잭션을 실행하려면 테스트넷 USDT0만 있으면 됩니다. 별도의 네이티브 자산을 충전할 필요가 없습니다.
 :::
 
-## 전제 조건
+## 사전 요구 사항
 
 - Node.js 20 이상
-- 테스트넷 USDT0이 있는 테스트 개인 키. [테스트넷 지갑에 자금 조달하기](/ko/how-to/use-faucet)를 참조하세요.
+- 테스트넷 USDT0가 포함된 테스트용 프라이빗 키. [테스트넷 지갑 충전하기](/ko/how-to/use-faucet)를 참조하세요.
 
 ## 1. 설치
 
@@ -31,7 +31,7 @@ npm install @stablechain/sdk viem dotenv
 added 3 packages, audited 4 packages in 2s
 ```
 
-`type=module`은 아래 단계에서 최상위 `await`를 사용할 수 있게 합니다. 이것이 없으면 `tsx`는 스크립트를 거부합니다.
+`type=module`은 아래 단계에서 최상위 `await`를 사용할 수 있게 합니다. 이를 설정하지 않으면 `tsx`가 스크립트를 거부합니다.
 
 테스트 키를 저장합니다:
 
@@ -62,11 +62,11 @@ console.log("Signer:", account.address);
 Signer: 0xYourAddress
 ```
 
-`createStable`은 세 가지 서명 모드를 허용합니다: `account` (서버측, 위에 표시됨), `transport` (`custom(window.ethereum)`을 통한 브라우저 지갑), 또는 `walletClient` (사전 빌드된 viem `WalletClient`). 세 가지 모두에 대해서는 [viem과 함께 SDK 사용하기](/ko/how-to/sdk-with-viem)를 참조하세요.
+`createStable`은 세 가지 서명 모드를 지원합니다: `account`(서버 사이드, 위 예시), `transport`(브라우저 지갑 사용 시 `custom(window.ethereum)`), 또는 `walletClient`(미리 생성된 viem `WalletClient`). 세 가지 모두에 대한 내용은 [viem과 함께 SDK 사용하기](/ko/how-to/sdk-with-viem)를 참조하세요.
 
-## 3. USDT0 전송 보내기
+## 3. USDT0 전송
 
-`index.ts`에 추가합니다:
+`index.ts`에 다음 내용을 추가합니다:
 
 ```ts
 const { txHash } = await stable.transfer({
@@ -89,11 +89,11 @@ Signer: 0xYourAddress
 Transfer: 0x8f3a...2d41
 ```
 
-[테스트넷 익스플로러](https://testnet.stablescan.xyz)에서 해시를 열어 확인합니다.
+[테스트넷 익스플로러](https://testnet.stablescan.xyz)에서 해당 해시를 열어 확인해 보세요.
 
-## 4. 브릿지 견적 요청
+## 4. 브릿지 견적 확인
 
-`bridge`에는 두 가지 경로가 있습니다: LayerZero를 통한 네이티브 USDT0 경로와 나머지 모든 것을 위한 LI.FI. 아래 견적은 USDT-to-USDT0 쌍이므로 LI.FI를 통해 진행되며, LI.FI는 Stable 메인넷을 지원하지만 테스트넷은 지원하지 않습니다. `quoteBridge`는 읽기 전용 호출이므로(서명, 가스, 자금 불필요), 동일한 키로 메인넷 브릿지를 미리 볼 수 있습니다. 추가합니다:
+`bridge`에는 두 가지 경로가 있습니다: LayerZero를 통한 네이티브 USDT0 경로와 기타 모든 경우를 위한 LI.FI입니다. 아래 견적은 USDT에서 USDT0로의 쌍이므로 LI.FI를 통하게 되며, LI.FI는 Stable 메인넷을 지원하지만 테스트넷은 지원하지 않습니다. `quoteBridge`는 읽기 전용 호출(서명, 가스, 자금 불필요)이므로 동일한 키로 메인넷 브릿지를 미리 볼 수 있습니다. 아래 내용을 추가하세요:
 
 ```ts
 import { Chain } from "@stablechain/sdk";
@@ -115,16 +115,16 @@ console.log("Bridge quote:", bridgeQuote);
 ```
 
 ```text
-Bridge quote: { toAmount: 99.73 }
+Bridge quote: { toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, estimate: { seconds: 1170, ... }, ... }
 ```
 
-견적을 `stableMainnet.bridge({ ...params, quote })`에 전달하여 실행합니다. SDK는 승인 및 체인 전환을 처리합니다.
+견적을 `stableMainnet.bridge({ ...params, quote })`에 전달하여 실행합니다. SDK가 승인 및 체인 전환을 처리합니다.
 
-대신 USDT0-to-USDT0 견적을 요청했다면, SDK는 네이티브 USDT0 경로를 택했을 것입니다: 프로토콜 수수료 없이 1:1이며, 견적은 감소된 `toAmount` 대신 LayerZero 메시지에 대한 `nativeFee` 및 `lzTokenFee`를 포함했을 것입니다. 해당 경로는 Sepolia 및 Stable 테스트넷에서도 작동합니다. `route: "usdt0"` 또는 `route: "lifi"`를 설정하여 하나를 강제할 수 있습니다. 트레이드오프 및 체인별 지원에 대해서는 [`BridgeRoute`](/ko/reference/sdk#bridgeroute)를 참조하세요.
+Ethereum에서 USDT는 토큰 USDT0의 OFT 어댑터가 잠그는 토큰이므로, 이 쌍은 네이티브 OFT 경로를 사용하여 프로토콜 수수료 없이 1:1로 교환됩니다. 사용자는 소스 체인의 가스 비용과 LayerZero 메시징 수수료(`nativeFee`)를 지불하며, `estimate`를 통해 예상 소요 시간을 알 수 있습니다. OFT 경로는 Sepolia 및 Stable 테스트넷에서도 작동합니다. OFT 배포가 없는 쌍은 LI.FI를 통하며, 수수료를 제외한 `toAmount`를 반환합니다. 경로를 강제하려면 `route: "oft"` 또는 `route: "lifi"`를 설정하세요. 절충점 및 체인별 지원에 대한 자세한 내용은 [`BridgeRoute`](/ko/reference/sdk#bridgeroute)를 참조하세요.
 
 ## 5. 스왑
 
-동일 체인 스왑은 동일한 패턴을 따릅니다. `stable.quoteSwap`은 Stable의 [Uniswap v3 풀](/ko/reference/dexes)에서 거래 가격을 책정하고 예상 출력과 미리 빌드된 트랜잭션을 반환합니다. `stable.swap({ ...params, quote })`은 ERC-20 승인을 내부적으로 처리하면서 이를 실행합니다. 이 예제는 4단계의 `stableMainnet` 클라이언트를 사용하여 메인넷에서 견적을 요청합니다. `quoteBridge`와 마찬가지로 읽기 전용입니다. 스왑은 테스트넷 Uniswap v3 배포에 대해 테스트넷에서도 작동합니다. 추가합니다:
+동일 체인 스왑도 동일한 패턴을 따릅니다. `stable.quoteSwap`은 Stable의 [Uniswap v3 풀](/ko/reference/dexes)에서 거래 가격을 책정하고 예상 결과값과 미리 빌드된 트랜잭션을 반환합니다. `stable.swap({ ...params, quote })`는 ERC-20 승인을 내부적으로 처리하며 스왑을 실행합니다. 이 예시는 4단계에서 만든 `stableMainnet` 클라이언트를 사용하여 메인넷에서 견적을 가져옵니다. `quoteBridge`와 마찬가지로 읽기 전용입니다. 스왑은 테스트넷 Uniswap v3 배포 환경에서도 작동합니다. 다음 내용을 추가하세요:
 
 ```ts
 const swapQuote = await stableMainnet.quoteSwap({
@@ -139,15 +139,15 @@ console.log("Receive:", swapQuote.toAmount, "at least", swapQuote.toAmountMin);
 Receive: 0.0241 at least 0.0239
 ```
 
-`toAmountMin`은 기본 0.5% 슬리피지 한도 이후의 출력입니다. `slippageBps`를 설정하여 변경할 수 있습니다.
+`toAmountMin`은 기본 0.5% 슬리피지 제한 이후의 결과값입니다. `slippageBps`를 설정하여 변경할 수 있습니다.
 
 :::note
-풀이 쌍에 대한 유동성을 보유하지 않을 때, `quoteSwap` 및 `swap`은 `providerCode: "no_route"`와 함께 `StableQuoteError`를 발생시킵니다. 전체 API에 대해서는 [SDK 참조에서 `quoteSwap`](/ko/reference/sdk#quoteswapparams)을 참조하세요.
+풀에 해당 쌍에 대한 유동성이 없을 경우, `quoteSwap`과 `swap`은 `providerCode: "no_route"`를 포함한 `StableQuoteError`를 발생시킵니다. 전체 API는 [SDK 참조의 `quoteSwap`](/ko/reference/sdk#quoteswapparams)을 확인하세요.
 :::
 
-## 다음 권장 사항
+## 권장 다음 단계
 
-- [**SDK 참조**](/ko/reference/sdk): 모든 매개변수, 반환 유형 및 오류 클래스.
-- [**SDK로 수익 창출**](/ko/how-to/earn-yield): USDT0을 메인넷 볼트에 예치하고, APY와 포지션을 확인하고, 인출합니다.
-- [**viem과 함께 사용**](/ko/how-to/sdk-with-viem): 개인 키, 브라우저 지갑 및 미리 빌드된 `WalletClient` 서명 간에 전환합니다.
-- [**wagmi와 함께 사용**](/ko/how-to/sdk-with-wagmi): wagmi 훅을 사용하여 SDK를 React 앱에 연결합니다.
+- [**SDK 참조**](/ko/reference/sdk): 모든 매개변수, 반환 타입 및 에러 클래스.
+- [**SDK로 수익 창출하기**](/ko/how-to/earn-yield): 메인넷 볼트에 USDT0를 예치하고, APY와 포지션을 확인한 후 출금해 보세요.
+- [**viem과 함께 사용하기**](/ko/how-to/sdk-with-viem): 프라이빗 키, 브라우저 지갑, 사전 빌드된 `WalletClient` 서명 방식 간의 전환.
+- [**wagmi와 함께 사용하기**](/ko/how-to/sdk-with-wagmi): wagmi 훅을 사용하여 React 앱에 SDK 연동하기.

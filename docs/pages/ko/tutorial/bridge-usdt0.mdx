@@ -1,28 +1,28 @@
 ---
 source_path: tutorial/bridge-usdt0.mdx
-source_sha: f897a263648161dbe205b7bc07126e9d67b67c8f
-title: "USDT0를 Stable로 브리지"
-description: "LayerZero의 OFT 프로토콜을 사용하여 Ethereum Sepolia에서 Stable Testnet으로 USDT0를 브리지하는 단계별 튜토리얼입니다."
+source_sha: fed2533b4af684cb829055ee7f0b135b68a130c8
+title: "USDT0를 Stable로 브릿지하기"
+description: "LayerZero의 OFT 프로토콜을 사용하여 Ethereum Sepolia에서 Stable Testnet으로 USDT0를 브릿지하는 단계별 튜토리얼입니다."
 type: "tutorial"
 diataxis: "tutorial"
 ---
 
-# USDT0를 Stable로 브리지
+# USDT0를 Stable로 브릿지하기
 
-이 튜토리얼에서는 TypeScript와 ethers v6를 사용하여 Ethereum Sepolia에서 Stable Testnet으로 USDT0를 프로그래밍 방식으로 브리지합니다. 스크립트는 단계별로 함수를 하나씩 추가하며 점진적으로 빌드됩니다.
+이 튜토리얼에서는 TypeScript와 ethers v6를 사용하여 프로그래밍 방식으로 USDT0를 Ethereum Sepolia에서 Stable Testnet으로 브릿지하는 방법을 배웁니다. 각 단계마다 기능을 하나씩 추가하며 점진적으로 스크립트를 빌드하게 됩니다.
 
-이 튜토리얼은 OFT Mesh 경로를 사용합니다. Sepolia의 OFT Adapter가 토큰을 잠그고, LayerZero의 이중 DVN 확인이 메시지를 확인하며, USDT0가 Stable에 발행됩니다. 이 작동 방식에 대한 자세한 설명은 [USDT0를 Stable로 브리지](/ko/explanation/usdt0-bridging)를 참조하십시오.
+이 튜토리얼은 OFT Mesh 경로를 사용합니다. Sepolia의 OFT Adapter가 토큰을 잠그고, LayerZero의 이중 DVN 검증이 메시지를 확인하면 Stable에서 USDT0가 민팅됩니다. 이 과정에 대한 자세한 설명은 [Bridging USDT0 to Stable](/ko/explanation/usdt0-bridging)을 참조하세요.
 
 :::note
-코드 라인 수를 줄이고 싶으신가요? [Stable SDK](/ko/explanation/sdk-overview)는 동일한 OFT 경로를 `quoteBridge` 및 `bridge`로 래핑하여 수수료 견적, 승인 및 `send` 호출을 처리합니다. LI.FI 대신 OFT 경로에 고정하려면 `route: "usdt0"`를 전달하세요.
+더 적은 코드를 원하시나요? [Stable SDK](/ko/explanation/sdk-overview)는 동일한 OFT 경로를 `quoteBridge` 및 `bridge`로 래핑하여 수수료 견적, 승인, `send` 호출을 대신 처리해 줍니다. LI.FI 대신 OFT 경로를 사용하려면 `route: "oft"`를 전달하세요.
 :::
 
-## 전제 조건
+## 사전 요구 사항
 
 - Node.js 18.0.0 이상 (`node --version`으로 확인)
-- 제어 가능한 프라이빗 키가 있는 Sepolia 지갑 (실제 자금을 보유한 키는 절대 사용하지 마십시오)
-- 가스비를 위한 SepoliaETH ( [sepoliafaucet.com](https://sepoliafaucet.com) 또는 [faucets.chain.link/sepolia](https://faucets.chain.link/sepolia) 에서 얻으세요)
-- 터미널에서 스크립트를 실행하는 기본적인 지식
+- 제어 가능한 개인 키가 있는 Sepolia 지갑 (실제 자산이 들어있는 키는 절대 사용하지 마세요)
+- 가스비를 위한 SepoliaETH ([sepoliafaucet.com](https://sepoliafaucet.com) 또는 [faucets.chain.link/sepolia](https://faucets.chain.link/sepolia)에서 획득)
+- 터미널에서 스크립트를 실행하는 것에 대한 기본적인 이해
 
 ---
 
@@ -35,7 +35,7 @@ npm install ethers@6 @layerzerolabs/lz-v2-utilities
 npm install -D tsx
 ```
 
-`package.json`에는 다음이 포함되어야 합니다:
+`package.json`은 다음과 같이 구성되어야 합니다:
 
 ```json
 {
@@ -56,21 +56,21 @@ npm install -D tsx
 
 ## 2. 환경 설정
 
-자격 증명으로 `.env` 파일을 생성합니다:
+자격 증명이 담긴 `.env` 파일을 생성합니다:
 
 ```bash
 PRIVATE_KEY=0xYOUR_PRIVATE_KEY_HERE
 SEPOLIA_RPC_URL=https://rpc.sepolia.org
 ```
 
-`SEPOLIA_RPC_URL`의 경우 다음 중 하나를 사용할 수 있습니다:
-- 공개: `https://rpc.sepolia.org` 또는 `https://ethereum-sepolia-rpc.publicnode.com`
+`SEPOLIA_RPC_URL`은 다음 중 하나를 사용할 수 있습니다:
+- 퍼블릭: `https://rpc.sepolia.org` 또는 `https://ethereum-sepolia-rpc.publicnode.com`
 - Alchemy: `https://eth-sepolia.g.alchemy.com/v2/YOUR_KEY`
 - Infura: `https://sepolia.infura.io/v3/YOUR_KEY`
 
 ## 3. 스크립트 스캐폴딩
 
-가져오기, 구성 및 `main` 함수가 포함된 `bridge.ts`를 생성합니다. 다음 단계에서 이 파일에 함수를 추가하고 `main`에서 호출합니다.
+임포트, 구성 및 `main` 함수가 포함된 `bridge.ts`를 생성합니다. 다음 단계에서 이 파일에 함수를 추가하고 `main`에서 호출합니다.
 
 ```ts
 import { ethers, Contract, Wallet, JsonRpcProvider } from "ethers";
@@ -79,16 +79,16 @@ import { Options } from "@layerzerolabs/lz-v2-utilities";
 const PRIVATE_KEY = process.env.PRIVATE_KEY!;
 const SEPOLIA_RPC_URL = process.env.SEPOLIA_RPC_URL || "https://rpc.sepolia.org";
 
-// Contract addresses
+// 계약 주소
 const SEPOLIA_TOKEN_DECIMALS = 6;
 const SEPOLIA_USDT0 = "0xc4DCC311c028e341fd8602D8eB89c5de94625927";
 const SEPOLIA_OFT_ADAPTER = "0xc099cD946d5efCC35A99D64E808c1430cEf08126";
 const STABLE_USDT0 = "0x78Cf24370174180738C5B8E352B6D14c83a6c9A9";
 
-// Destination: Stable Testnet
+// 목적지: Stable Testnet
 const STABLE_TESTNET_EID = 40374;
 
-// Minimal ABIs — only the functions we call
+// 최소 ABI — 호출할 함수만 정의
 const ERC20_ABI = [
   "function balanceOf(address) view returns (uint256)",
   "function approve(address, uint256) returns (bool)",
@@ -105,7 +105,7 @@ function addressToBytes32(addr: string): string {
   return ethers.zeroPadValue(ethers.getBytes(ethers.getAddress(addr)), 32);
 }
 
-// You will add functions here.
+// 이곳에 함수를 추가하게 됩니다.
 
 async function main() {
   const provider = new JsonRpcProvider(SEPOLIA_RPC_URL);
@@ -116,7 +116,7 @@ async function main() {
 
   const amount = ethers.parseUnits("1", SEPOLIA_TOKEN_DECIMALS); // 1 USDT0
 
-  // You will add function calls here.
+  // 이곳에 함수 호출을 추가하게 됩니다.
 }
 
 main().catch((err) => {
@@ -125,19 +125,19 @@ main().catch((err) => {
 });
 ```
 
-## 4. Sepolia에서 테스트 USDT0 발행
+## 4. Sepolia에서 테스트 USDT0 민팅하기
 
-Sepolia의 테스트 USDT0 계약은 공개 `mint` 함수를 노출합니다. 다음 함수를 `bridge.ts` 파일의 `main` 위에 추가합니다:
+Sepolia의 테스트 USDT0 계약은 퍼블릭 `mint` 함수를 노출합니다. `bridge.ts`의 `main` 함수 위에 다음 함수를 추가하세요:
 
 ```ts
 async function mint(usdt0: Contract, receiver: string, amount: bigint) {
-  console.log(`Minting ${ethers.formatUnits(amount, SEPOLIA_TOKEN_DECIMALS)} USDT0 on Sepolia...`);
+  console.log(`Sepolia에서 ${ethers.formatUnits(amount, SEPOLIA_TOKEN_DECIMALS)} USDT0 민팅 중...`);
   const tx = await usdt0.mint(receiver, amount);
   await tx.wait();
-  console.log(`Mint tx: ${tx.hash}  confirmed`);
+  console.log(`민팅 트랜잭션: ${tx.hash} 확인됨`);
 
   const balance = await usdt0.balanceOf(receiver);
-  console.log(`USDT0 balance: ${ethers.formatUnits(balance, SEPOLIA_TOKEN_DECIMALS)}`);
+  console.log(`USDT0 잔액: ${ethers.formatUnits(balance, SEPOLIA_TOKEN_DECIMALS)}`);
 }
 ```
 
@@ -147,7 +147,7 @@ async function mint(usdt0: Contract, receiver: string, amount: bigint) {
   await mint(usdt0, wallet.address, amount);
 ```
 
-스크립트 실행:
+스크립트를 실행합니다:
 
 ```bash
 npx tsx --env-file=.env bridge.ts
@@ -155,46 +155,46 @@ npx tsx --env-file=.env bridge.ts
 
 ---
 
-**체크포인트:** 발행이 확인된 후 0이 아닌 USDT0 잔액이 기록된 것을 볼 수 있습니다.
+**체크포인트:** 민팅이 확인된 후 0이 아닌 USDT0 잔액이 로그에 출력되어야 합니다.
 
 ---
 
-## 5. OFT Adapter 승인
+## 5. OFT Adapter 승인하기
 
-OFT Adapter가 토큰을 이동하기 전에 ERC-20 허용이 필요합니다. `main` 위에 이 함수를 추가합니다:
+OFT Adapter가 토큰을 이동시키려면 먼저 ERC-20 허용량(allowance)이 필요합니다. `main` 위에 다음 함수를 추가하세요:
 
 ```ts
 async function approve(usdt0: Contract, spender: string, owner: string, amount: bigint) {
-  console.log("Approving OFT Adapter...");
+  console.log("OFT Adapter 승인 중...");
   const tx = await usdt0.approve(spender, amount);
   await tx.wait();
-  console.log(`Approve tx: ${tx.hash}  confirmed`);
+  console.log(`승인 트랜잭션: ${tx.hash} 확인됨`);
 
   const allowance = await usdt0.allowance(owner, spender);
-  console.log(`Allowance: ${ethers.formatUnits(allowance, SEPOLIA_TOKEN_DECIMALS)}`);
+  console.log(`허용량: ${ethers.formatUnits(allowance, SEPOLIA_TOKEN_DECIMALS)}`);
 }
 ```
 
-`mint` 다음에 `main`에 호출을 추가합니다:
+`main`에서 `mint` 뒤에 호출을 추가합니다:
 
 ```ts
   // await mint(usdt0, wallet.address, amount);
   await approve(usdt0, SEPOLIA_OFT_ADAPTER, wallet.address, amount);
 ```
 
-스크립트를 실행합니다. 이전 실행에서 이미 토큰을 가지고 있다면 `await mint(...)` 호출을 주석 처리할 수 있습니다.
+스크립트를 실행합니다. 이전 실행에서 토큰을 이미 받았다면 `await mint(...)` 호출은 주석 처리해도 됩니다.
 
 ---
 
-**체크포인트:** 승인이 확인된 후 스크립트가 0이 아닌 허용량을 기록해야 합니다.
+**체크포인트:** 승인이 확인된 후 스크립트에 0이 아닌 허용량이 로그로 출력되어야 합니다.
 
 ---
 
-## 6. 수수료 견적 및 브리지 트랜잭션 전송
+## 6. 수수료 견적 및 브릿지 트랜잭션 전송
 
-`quoteSend` 호출은 SepoliaETH로 LayerZero 메시징 수수료를 반환하며, 이를 `msg.value`로 `send`에 전달합니다. `main` 위에 이 함수를 추가합니다:
+`quoteSend` 호출은 SepoliaETH로 LayerZero 메시징 수수료를 반환하며, 이를 `send` 호출 시 `msg.value`로 전달합니다. `main` 위에 다음 함수를 추가하세요:
 
-어댑터는 Sepolia 지갑에 연결되어 있으므로 ethers는 호출자로 지갑 주소를 제공합니다. 이 예제를 제공자 전용 계약에 맞게 조정하는 경우, 의도된 Sepolia 발신자를 견적의 `from` 재정의로 전달하고, 대상 수신자가 아닙니다.
+어댑터는 Sepolia 지갑에 연결되어 있으므로 ethers는 지갑 주소를 호출자로 제공합니다. 만약 공급자 전용 계약을 사용하도록 이 예제를 수정한다면, 대상 수신자가 아닌 Quote의 `from` 오버라이드에 의도한 Sepolia 송신자를 전달하세요.
 
 ```ts
 async function send(oftAdapter: Contract, receiver: string, amount: bigint) {
@@ -210,23 +210,23 @@ async function send(oftAdapter: Contract, receiver: string, amount: bigint) {
     oftCmd: "0x",
   };
 
-  console.log("Quoting bridge fee...");
+  console.log("브릿지 수수료 견적 중...");
   const feeResult = await oftAdapter.quoteSend(sendParams, false);
   const fee = { nativeFee: feeResult.nativeFee, lzTokenFee: feeResult.lzTokenFee };
-  console.log(`Bridge fee: ${ethers.formatEther(fee.nativeFee)} ETH`);
+  console.log(`브릿지 수수료: ${ethers.formatEther(fee.nativeFee)} ETH`);
 
-  console.log("Sending bridge transaction...");
+  console.log("브릿지 트랜잭션 전송 중...");
   const tx = await oftAdapter.send(sendParams, fee, receiver, {
     value: fee.nativeFee,
   });
   await tx.wait();
-  console.log(`Bridge tx: ${tx.hash}  confirmed`);
+  console.log(`브릿지 트랜잭션: ${tx.hash} 확인됨`);
   console.log(`Sepolia Etherscan: https://sepolia.etherscan.io/tx/${tx.hash}`);
   console.log(`LayerZero Scan: https://testnet.layerzeroscan.com/tx/${tx.hash}`);
 }
 ```
 
-`approve` 다음에 `main`에 호출을 추가합니다:
+`main`에서 `approve` 뒤에 호출을 추가합니다:
 
 ```ts
   // await mint(usdt0, wallet.address, amount);
@@ -236,9 +236,9 @@ async function send(oftAdapter: Contract, receiver: string, amount: bigint) {
 
 ## 7. Stable Testnet 도착 확인
 
-단계 6에서 인쇄된 LayerZero Scan 링크를 열어 해당 소스 트랜잭션에 대한 메시지를 추적합니다. Sepolia 트랜잭션이 확인되었다고 해서 메시지가 전달된 것은 아닙니다. `DELIVERED`를 기다린 다음 대상 트랜잭션 링크를 사용하여 주소로 USDT0 전송을 확인하십시오. 메시지가 아직 전송 중인 경우 소스 해시를 유지하고 나중에 다시 확인하십시오. 예상보다 배달이 오래 걸린다고 해서 다시 보내지 마십시오.
+6단계에서 출력된 LayerZero Scan 링크를 열어 해당 소스 트랜잭션의 메시지를 추적하세요. Sepolia 트랜잭션이 확인되었다고 해서 메시지가 전달된 것은 아닙니다. `DELIVERED` 상태가 될 때까지 기다린 후, 대상 트랜잭션 링크를 사용하여 귀하의 주소로의 USDT0 전송을 확인하세요. 메시지가 여전히 전송 중이라면 소스 해시를 보관하고 나중에 다시 확인하세요. 예상보다 전달이 오래 걸린다고 해서 다시 전송하지 마세요.
 
-대상 ERC-20 잔액도 확인하려면 `main` 위에 이 함수를 추가합니다. 잔액은 별도의 확인이며 특정 트랜잭션에 대한 전달 증명이 아닙니다.
+대상 ERC-20 잔액을 확인하려면 `main` 위에 다음 함수를 추가하세요. 잔액 확인은 별개의 확인 절차이며 특정 트랜잭션의 전달 증명은 아닙니다.
 
 ```ts
 async function showStableBalance(receiver: string) {
@@ -251,21 +251,21 @@ async function showStableBalance(receiver: string) {
     stableUsdt0.balanceOf(receiver),
     stableUsdt0.decimals(),
   ]);
-  console.log(`USDT0 on Stable: ${ethers.formatUnits(balance, decimals)}`);
+  console.log(`Stable의 USDT0 잔액: ${ethers.formatUnits(balance, decimals)}`);
 }
 ```
 
-잔액 확인만 실행하려면 `main`에서 mint, approve, send 호출을 이 줄로 바꿉니다:
+잔액 확인만 실행하려면 `main`의 민팅, 승인, 전송 호출을 다음 줄로 대체하세요:
 
 ```ts
   await showStableBalance(wallet.address);
 ```
 
-## 8. 완전한 브리지 실행
+## 8. 전체 브릿지 실행
 
-`main` 함수는 이제 다음과 같아야 합니다:
+이제 `main` 함수는 다음과 같아야 합니다:
 
-새로운 전송에만 이 버전을 사용하십시오. 단계 6에서 이미 전송했다면 이 예제를 다시 실행하는 대신 해당 트랜잭션을 추적하십시오.
+새로운 전송에만 이 버전을 사용하세요. 6단계에서 이미 전송했다면 이 예제를 다시 실행하는 대신 해당 트랜잭션을 추적하세요.
 
 ```ts
 async function main() {
@@ -291,7 +291,7 @@ npx tsx --env-file=.env bridge.ts
 
 ---
 
-**체크포인트:** 새로운 전송의 경우 소스 출력은 다음과 같아야 합니다:
+**체크포인트:** 새로운 전송 시 소스 출력은 다음과 같아야 합니다:
 
 ```text
 Minting 1.0 USDT0 on Sepolia...
@@ -308,23 +308,23 @@ Sepolia Etherscan: https://sepolia.etherscan.io/tx/0xa94f...8c11
 LayerZero Scan: https://testnet.layerzeroscan.com/tx/0xa94f...8c11
 ```
 
-단계 7에 설명된 대로 LayerZero Scan 링크를 열어 배달을 확인합니다.
+7단계에서 설명한 대로 LayerZero Scan 링크를 열어 전달을 확인하세요.
 
 ---
 
 ## 빌드한 내용
 
-Ethereum Sepolia에서 Stable Testnet으로 USDT0를 브리지했습니다. 이제 다음 방법을 알게 되었습니다:
+Ethereum Sepolia에서 Stable Testnet으로 USDT0를 브릿지했습니다. 이제 다음 방법을 알게 되었습니다:
 
-- 계약의 공개 `mint` 함수를 사용하여 Sepolia에서 테스트 USDT0 발행
-- OFT Adapter가 사용자 대신 ERC-20 토큰을 지출하도록 승인
-- 32바이트 주소 인코딩 및 실행자 옵션을 사용하여 LayerZero `sendParams` 구성
-- 자금을 커밋하기 전에 `quoteSend`로 교차 체인 메시징 수수료 견적
-- `send`로 교차 체인 토큰 전송 실행 및 대상 체인에서 배달 확인
-- Stable의 RPC (`https://rpc.testnet.stable.xyz`, 체인 ID `2201`) 및 Stablescan을 사용하여 온체인 상태 확인
+- 계약의 퍼블릭 `mint` 함수를 사용하여 Sepolia에서 테스트 USDT0 민팅하기
+- 대신 ERC-20 토큰을 사용할 수 있도록 OFT Adapter 승인하기
+- 32바이트 주소 인코딩 및 실행 옵션으로 LayerZero `sendParams` 구성하기
+- 자금을 사용하기 전에 `quoteSend`로 크로스 체인 메시징 수수료 견적 내기
+- `send`로 크로스 체인 토큰 전송을 실행하고 대상 체인에서 전달 확인하기
+- Stable의 RPC(`https://rpc.testnet.stable.xyz`, 체인 ID `2201`)와 Stablescan을 사용하여 온체인 상태 확인하기
 
-## 다음 권장 사항
+## 다음 추천
 
-- [**첫 USDT0 전송**](/ko/tutorial/send-usdt0): 브리지된 USDT0를 네이티브 및 ERC-20 전송에 사용합니다.
-- [**USDT0를 Stable로 브리지**](/ko/explanation/usdt0-bridging): OFT Mesh 대 Legacy Mesh 메커니즘에 대한 심층 분석.
-- [**테스트넷 정보**](/ko/reference/testnet-information): 전체 네트워크 매개변수, RPC 엔드포인트 및 수도꼭지 세부 정보.
+- [**첫 번째 USDT0 전송하기**](/ko/tutorial/send-usdt0): 브릿지된 USDT0를 네이티브 및 ERC-20 전송에 사용해 보세요.
+- [**USDT0를 Stable로 브릿지하기**](/ko/explanation/usdt0-bridging): OFT Mesh와 Legacy Mesh 메커니즘에 대한 심층 분석입니다.
+- [**Testnet 정보**](/ko/reference/testnet-information): 전체 네트워크 파라미터, RPC 엔드포인트 및 수도꼭지(faucet) 세부 정보입니다.

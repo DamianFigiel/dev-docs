@@ -1,14 +1,14 @@
 ---
 source_path: reference/sdk.mdx
-source_sha: 111bc9f1c770b2b81d1972c3b955107c41c81950
+source_sha: e3ddc2f3abece20d249ab43ebc6f218eaed24b7c
 title: "SDK 레퍼런스"
-description: "@stablechain/sdk에 대한 완전한 레퍼런스: createStable, createStableReader, transfer, bridge, swap, earn 및 yield 메서드, 열거형, 오류 클래스입니다."
+description: "@stablechain/sdk에 대한 완벽한 레퍼런스: 전송(transfer), 브릿지(bridge), 스왑(swap), ERC-3009 승인, 수익(earn) 및 이자(yield) 메서드, 열거형(enums) 및 에러 클래스."
 diataxis: "reference"
 ---
 
 # SDK 레퍼런스
 
-`@stablechain/sdk`의 모든 표면입니다. 여기에는 [`createStable`](#createstableconfig)의 서명 클라이언트, [`createStableReader`](#createstablereaderconfig)의 읽기 전용 클라이언트, 공유 열거형, 상수 및 오류 클래스가 포함됩니다. 자세한 내용은 [SDK 퀵스타트](/ko/tutorial/sdk-quickstart)를 참조하십시오. 작업 중심의 수익 가이드는 [SDK로 수익 얻기](/ko/how-to/earn-yield)를 참조하십시오.
+`@stablechain/sdk`의 전체 기능을 다룹니다. 여기에는 [`createStable`](#createstableconfig)의 서명 클라이언트, [`createStableReader`](#createstablereaderconfig)의 읽기 전용 클라이언트, 그리고 공통 열거형, 상수 및 에러 클래스가 포함됩니다. 단계별 가이드는 [SDK 퀵스타트](/ko/tutorial/sdk-quickstart)를 참조하세요. 수익 창출을 위한 작업 중심 가이드는 [SDK로 수익 창출하기](/ko/how-to/earn-yield)를 참조하세요.
 
 ## 설치
 
@@ -20,15 +20,15 @@ npm install @stablechain/sdk viem
 added 2 packages, audited 3 packages in 2s
 ```
 
-`viem >= 2.0.0`은 피어 종속성입니다. 이 패키지는 [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk)로 게시됩니다.
+`viem >= 2.0.0`이 피어 종속성(peer dependency)으로 필요합니다. 이 패키지는 [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk)로 게시됩니다.
 
 :::note
-네이티브 USDT0 브리지 경로와 `bridge`의 `route` 매개변수는 버전 1.0.4 이상이 필요합니다. Uniswap v3 스왑은 버전 1.1.0 이상이 필요합니다. 이전 버전에서는 `bridge`, `quoteSwap`, `swap`이 항상 LI.FI를 통해 이루어집니다. `npm ls @stablechain/sdk`를 실행하여 현재 버전을 확인하십시오.
+네이티브 USDT0 브릿지 경로와 `bridge`의 `route` 매개변수는 1.0.4 버전 이상이 필요합니다. ERC-3009 승인, `estimateBridgeTime` 및 `trackBridge`는 1.0.5 버전이 필요합니다. XAUt0 브릿징과 `route: "oft"`는 1.0.6, `prepareBridgeCalldata`는 1.0.7, PYUSD는 1.0.9 버전이 필요합니다. Uniswap v3 스왑은 1.1.0 버전 이상이 필요합니다. 스마트 월렛 클라이언트는 1.2.0 버전이 필요합니다. 이전 버전에서는 `bridge`, `quoteSwap` 및 `swap`이 항상 LI.FI를 통과합니다. 설치된 버전을 확인하려면 `npm ls @stablechain/sdk`를 실행하세요.
 :::
 
 ## `createStable(config)`
 
-`StableClient`를 구성합니다. [`StableClient`](#stableclient)에 나열된 메서드가 포함된 객체를 반환합니다.
+`StableClient`를 생성합니다. [`StableClient`](#stableclient)에 나열된 메서드가 포함된 객체를 반환합니다.
 
 ```ts
 import { createStable, Network } from "@stablechain/sdk";
@@ -37,28 +37,57 @@ const stable = createStable({ network: Network.Mainnet, account });
 ```
 
 ```text
-StableClient { transfer, quoteBridge, bridge, quoteSwap, swap, earn }
+StableClient { transfer, quoteBridge, bridge, prepareBridgeCalldata, estimateBridgeTime, trackBridge, quoteSwap, swap, authorization, earn }
 ```
 
 ### `StableConfig`
 
-| **필드** | **유형** | **기본값** | **설명** |
+| **필드** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
 | `network` | `Network` | `Network.Mainnet` | 대상 네트워크. |
-| `rpc` | `string` | `network`의 공개 RPC | RPC 재정의. |
-| `account` | `viem.Account` | | 서버 측 서명자(예: `privateKeyToAccount`). |
-| `transport` | `viem.Transport` | | 브라우저-지갑 전송(예: `custom(window.ethereum)`). |
-| `walletClient` | `viem.WalletClient` | | 사전 빌드된 지갑 클라이언트. `account` 및 `transport`보다 우선합니다. |
-| `earn` | `{ vault: string }` | | Morpho V2 볼트 구성. `stable.earn`의 입금, 인출, 상환 및 calldata 준비 메서드를 호출하는 데 필요합니다. |
-| `merklApiBase` | `string` | `https://api.merkl.xyz` | Merkl 보상 API 기본 URL. 자체 서버를 통해 프록시하여 브라우저 CORS 제한을 피하려면 재정의하십시오. |
+| `rpc` | `string` | 네트워크용 공개 RPC | Stable 체인에 대한 RPC 오버라이드. |
+| `rpcOverrides` | `Partial<Record<Chain, string>>` | 내장 공개 RPC | 브릿지를 위한 체인별 RPC 엔드포인트. 예: `{ [Chain.Ethereum]: "https://..." }`. 브릿지는 소스 체인에서 읽고 전송하며, `rpc`는 이를 커버하지 않습니다. 1.0.7에 추가됨. |
+| `account` | `viem.Account` |  | 서버 측 서명자 (예: `privateKeyToAccount`). |
+| `transport` | `viem.Transport` |  | 브라우저 지갑 전송 (예: `custom(window.ethereum)`). |
+| `walletClient` | `StableWalletClient` |  | 미리 빌드된 클라이언트: viem `WalletClient`, 또는 캐스팅 없이 전달된 스마트 월렛 클라이언트(Safe, Alchemy, EIP-5792). `account` 및 `transport`보다 우선합니다. [스마트 월렛](#smart-wallets)을 참조하세요. |
+| `earn` | `{ vault: string }` |  | Morpho V2 볼트 구성. `stable.earn`의 예치, 출금, 상환 및 calldata 준비 메서드를 호출하기 위해 필요합니다. |
+| `merklApiBase` | `string` | `https://api.merkl.xyz` | Merkl 보상 API 기본 URL. 자체 서버를 통해 프록시하고 브라우저 CORS 제한을 피하려면 오버라이드하세요. |
 
-`account`, `transport`, `walletClient` 중 하나를 제공하십시오. `earn` 필드는 선택 사항입니다. 이 필드 없이도 전송, 브리지, 스왑이 작동합니다. 볼트 입금 및 인출에는 이 필드가 필요하며, 구성된 볼트 없이 호출하면 SDK가 `StableValidationError`를 발생시킵니다.
+`account`, `transport`, `walletClient` 중 하나를 제공하세요. `createStable`은 전송 수단(`sendTransaction`, `sendCalls` 또는 `sendUserOperation` 없음)이 없는 `walletClient`에 대해 `StableValidationError`를 발생시킵니다. `earn` 필드는 선택 사항입니다: 전송, 브릿지, 스왑은 이것 없이도 작동합니다. 볼트 예치 및 출금에는 필요하며, 구성된 볼트 없이 호출하면 SDK가 `StableValidationError`를 발생시킵니다.
+
+### 스마트 월렛
+
+스마트 월렛의 클라이언트를 `walletClient`로 전달하면, SDK는 각 작업을 하나의 원자적(atomic) 배치로 전송합니다. `bridge`, `swap`, `earn.deposit`은 `approve`와 실제 동작을 두 번의 트랜잭션이 아닌 하나의 사용자 작업(user operation)으로 묶습니다. `transfer`, `earn.withdraw`, `earn.redeem`, `earn.incentiveRewards.claim`도 동일한 경로를 사용합니다. 1.2.0에 추가되었습니다. SDK는 추가 종속성을 추가하지 않습니다: 이미 사용 중인 라이브러리로 클라이언트를 빌드하세요.
+
+```ts
+import { createStable, Network } from "@stablechain/sdk";
+
+const stable = createStable({ network: Network.Mainnet, walletClient: smartAccountClient });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 }); // 승인 + 스왑, 하나의 배치
+```
+
+```text
+{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
+```
+
+SDK는 런타임에 클라이언트를 확인하여 전송 경로를 선택합니다:
+
+| **클라이언트** | **전송 방식** |
+| :--- | :--- |
+| viem 스마트 어카운트 클라이언트 (`account.type === "smart"`, 예: permissionless를 통한 Safe) | `sendUserOperation` 호출 후 번들 트랜잭션 상태뿐만 아니라 사용자 작업의 `success`도 확인합니다. |
+| `sendCalls`는 있으나 `sendTransaction`은 없는 클라이언트 (Alchemy 스마트 월렛) | `sendCalls` 호출 후 `waitForCallsStatus` 확인. |
+| 체인에 대해 `atomic: "supported"`를 보고하는 인젝션 지갑 (EIP-5792) | `forceAtomic: true`와 함께 `sendCalls` 호출. |
+| 기타 (로컬 키 또는 `atomic: "ready"`를 보고하는 지갑 포함) | 한 번에 하나의 트랜잭션씩 전송. SDK는 지갑에 EOA 업그레이드를 요청하지 않습니다. |
+
+`txHash`는 배치를 수행한 트랜잭션입니다. SDK는 스마트 어카운트 클라이언트에서 `switchChain`을 호출하지 않습니다. 스마트 어카운트 클라이언트는 하나의 체인에 고정되어 있으므로, 다른 체인에서 브릿지하려면 해당 체인용 클라이언트가 필요합니다. SDK는 잘못된 체인에서 전송하는 대신 `field: "walletClient"`와 함께 `StableValidationError`를 발생시킵니다. `earn.deposit`은 동일한 배치 내에서 처리되므로 permit 서명 대신 approval을 전송합니다.
+
+Safe 또는 Alchemy 스마트 월렛 설정은 [viem과 함께 SDK 사용하기](/ko/how-to/sdk-with-viem#smart-wallets)를 참조하세요.
 
 ## `StableClient`
 
 ### `transfer(params)`
 
-네이티브 USDT0 또는 Stable의 모든 ERC-20을 보냅니다. 지갑을 Stable 체인으로 전환하고, 누락된 경우 온체인에서 토큰 소수 자릿수를 가져오며, 영수증을 기다립니다.
+Stable 체인에서 네이티브 USDT0 또는 ERC-20 토큰을 전송합니다. 지갑을 Stable 체인으로 전환하고, 필요 시 온체인에서 토큰 소수점 자릿수를 가져오며, 영수증을 기다립니다.
 
 ```ts
 const { txHash } = await stable.transfer({
@@ -72,19 +101,19 @@ const { txHash } = await stable.transfer({
 { txHash: "0x8f3a...2d41" }
 ```
 
-| **매개변수** | **유형** | **설명** |
+| **매개변수** | **타입** | **설명** |
 | :--- | :--- | :--- |
 | `from` | `string` | 발신자 주소. |
 | `to` | `string` | 수신자 주소. |
 | `amount` | `number` | 사람이 읽을 수 있는 금액. |
 | `token` | `string?` | ERC-20 컨트랙트 주소. 네이티브 USDT0의 경우 생략. |
-| `tokenDecimals` | `number?` | 소수 자릿수. 생략 시 온체인에서 가져옴. |
+| `tokenDecimals` | `number?` | 소수점 자릿수. 생략 시 온체인에서 가져옴. |
 
 `OperationResult` (`{ txHash, toAmount? }`)를 반환합니다.
 
 ### `quoteBridge(params)`
 
-브리지를 미리 봅니다. 읽기 전용. 서명 없음, 가스 없음.
+브릿지를 미리 확인합니다. 읽기 전용입니다. 서명이나 가스가 필요하지 않습니다. [`bridge`](#bridgeparams)와 동일한 매개변수를 사용합니다.
 
 ```ts
 const quote = await stable.quoteBridge({
@@ -97,28 +126,35 @@ const quote = await stable.quoteBridge({
 ```
 
 ```text
-{ toAmount: 99.73 }
+{ toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, oft: { ... }, srcGas: { ... }, totalCostWei: 52250000000000n, estimate: { seconds: 1170, source: "floor", ... } }
 ```
 
-`BridgeQuote`를 반환합니다. 반환되는 필드는 견적을 제공한 경로에 따라 달라집니다.
+`BridgeQuote`를 반환합니다. 네이티브 OFT 경로에서 견적은 완전히 계산됩니다: `toAmount`는 어댑터 자체의 `quoteOFT`에서 나오므로, OFT 수수료와 소수점 변환으로 인한 오차를 제외하고 실제로 도착하는 금액입니다. LI.FI 경로에서는 오직 `toAmount`만 반환되며, 여기에는 애그리게이터 수수료와 슬리피지가 포함되어 있습니다.
 
-| **필드** | **유형** | **설명** |
+| **필드** | **타입** | **설명** |
 | :--- | :--- | :--- |
-| `toAmount` | `number?` | 대상 금액. USDT0 경로에서는 항상 `amount`와 동일합니다(1:1, 프로토콜 수수료 없음). LI.FI 경로에서는 애그리게이터의 수수료 및 슬리피지를 제외한 순액입니다. |
-| `nativeFee` | `bigint?` | LayerZero 메시징 수수료, 소스 체인의 가스 토큰 wei 단위. USDT0 경로만 해당. |
-| `lzTokenFee` | `bigint?` | LZ 토큰으로 지불 가능한 수수료, wei 단위. USDT0 경로만 해당. SDK는 `payInLzToken: false`로 견적을 내므로, 이 값은 `0n`입니다. |
+| `toAmount` | `number?` | 대상 체인에서 수신자가 받는 금액. |
+| `nativeFee` | `bigint?` | 견적된 LayerZero 메시징 수수료 (소스 체인 가스 토큰의 wei 단위). 사용자에게 표시하십시오. OFT 경로 전용. |
+| `nativeFeeMax` | `bigint?` | `feeBufferBps`로 조정된 `nativeFee`: 이 견적으로 생성된 전송 시 `value`로 사용됩니다. 발신자의 네이티브 잔액을 이것과 비교하세요. OFT 경로 전용. |
+| `lzTokenFee` | `bigint?` | LZ 토큰으로 지불된 동일 수수료. 항상 `0n`입니다 (SDK는 `payInLzToken: false`로 견적하기 때문). OFT 경로 전용. |
+| `oft` | `BridgeOftQuote?` | 어댑터의 자체 계산: `amountSentLD`, `amountReceivedLD`, `fees[]` 및 경로의 `minAmountLD` / `maxAmountLD`. |
+| `srcGas` | `BridgeGasEstimate?` | 소스 체인 실행 비용: `gas`, `gasPriceWei`, `costWei` 및 `source`. |
+| `totalCostWei` | `bigint?` | `srcGas.costWei + nativeFee`: 발신자의 네이티브 잔액에서 나가는 총합. |
+| `estimate` | `BridgeTimeEstimate?` | 소요 시간. [`estimateBridgeTime`](#estimatebridgetimeparams) 참조. |
 
-USDT0 경로에서 `quoteBridge`는 소스 OFT 어댑터에서 `quoteSend`를 호출합니다. 실패하면 `StableQuoteError`와 `provider: "layerzero"`가 발생합니다.
+`srcGas.source`는 SDK가 실제 `send`를 시뮬레이션했을 때 `"simulated"`입니다. 시뮬레이션이 실패했을 때(예: 어댑터를 승인하기 전에 견적을 요청한 경우)는 `"fallback"`이며, 이때 `gas`는 일반적인 전송 상수입니다. 어댑터나 RPC가 응답하지 않으면 `oft` 및 `srcGas`가 없을 수 있으므로 모든 필드를 선택 사항으로 처리하세요.
+
+OFT 경로에서 `quoteSend` 실패는 `provider: "layerzero"`와 함께 `StableQuoteError`를 발생시킵니다. `quoteOFT` 실패는 견적에서 `oft` 필드만 누락시키지만, `bridge` 및 `prepareBridgeCalldata`는 슬리피지 하한선을 설정해야 하므로 이 없이 전송을 거부합니다.
 
 :::note
-위 예시는 USDT에서 USDT0으로 견적을 내는데, 이는 LI.FI 경로입니다. LI.FI는 [`Chain`](#chain) 열거형의 메인넷 체인에 대해서만 견적을 제공합니다. `Chain.Sepolia` 및 `Chain.StableTestnet`은 `StableQuoteError`로 거부되며, `CHAIN_CONFIGS`의 일부 토큰 주소(예: 이더리움의 USDT0)는 LI.FI의 견적 거부 목록에 있습니다. 의심스러우면 체인의 캐노니컬 토큰으로 견적을 내십시오.
+LI.FI는 메인넷 체인에 대해서만 견적을 제공합니다. `Chain.Sepolia` 및 `Chain.StableTestnet`은 `StableQuoteError`와 함께 거부되며, 일부 토큰 주소는 LI.FI의 견적 차단 목록에 있습니다. 확실하지 않은 경우 해당 체인의 공식 토큰으로 견적을 받으세요.
 
-USDT0 경로는 이러한 제한이 없습니다. OFT 어댑터에 대해 온체인에서 견적을 내므로 `Chain.Sepolia` 및 `Chain.StableTestnet`에서도 작동합니다.
+OFT 경로는 이러한 제한이 없습니다. 온체인에서 OFT 어댑터를 대상으로 견적을 받으므로 `Chain.Sepolia` 및 `Chain.StableTestnet`에서도 작동합니다.
 :::
 
 ### `bridge(params)`
 
-네이티브 USDT0 OFT 경로 또는 LI.FI 애그리게이터를 통해 토큰을 크로스체인으로 브리지합니다. SDK는 ERC-20 승인을 처리하고, 전송하기 전에 지갑을 소스 체인으로 전환합니다. 내부 견적 호출을 건너뛰려면 미리 가져온 `quote`를 전달하십시오.
+토큰의 네이티브 LayerZero OFT 메시를 통하거나 LI.FI 애그리게이터를 통해 크로스 체인으로 브릿지합니다. SDK가 경로를 선택하는 방식은 [`BridgeRoute`](#bridgeroute)를 참조하세요. SDK는 ERC-20 승인을 전송하고 전송 전에 브라우저 지갑을 소스 체인으로 전환합니다. 미리 가져온 `quote`를 전달하여 견적 과정을 건너뛸 수 있습니다.
 
 ```ts
 const { txHash } = await stable.bridge({ ...bridgeParams, quote });
@@ -128,23 +164,152 @@ const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 { txHash: "0xabcd...7890" }
 ```
 
-| **매개변수** | **유형** | **설명** |
-| :--- | :--- | :--- |
-| `fromChain` | `Chain` | 소스 체인. |
-| `toChain` | `Chain` | 대상 체인. `fromChain`과 달라야 합니다. |
-| `fromToken` | `string` | 소스 토큰 컨트랙트 주소. |
-| `toToken` | `string` | 대상 토큰 컨트랙트 주소. |
-| `amount` | `number` | 사람이 읽을 수 있는 금액. |
-| `route` | `BridgeRoute?` | 사용할 브리지. 기본값은 `"auto"`입니다. [`BridgeRoute`](#bridgeroute)를 참조하십시오. |
-| `fromDecimals` | `number?` | 소스 토큰 소수 자릿수. 기본값은 `6`입니다. LI.FI 경로만 해당. USDT0 경로는 `CHAIN_CONFIGS`에서 소수 자릿수를 읽습니다. |
-| `recipient` | `string?` | 대상 주소. 기본값은 서명자입니다. |
-| `quote` | `BridgeQuote?` | 미리 가져온 견적. 내부 견적 호출을 건너뜁니다. |
+| **매개변수** | **타입** | **기본값** | **설명** |
+| :--- | :--- | :--- | :--- |
+| `fromChain` | `Chain` |  | 소스 체인. |
+| `toChain` | `Chain` |  | 대상 체인. `fromChain`과 달라야 합니다. |
+| `fromToken` | `string` |  | 소스 토큰 컨트랙트 주소. |
+| `toToken` | `string` |  | 대상 토큰 컨트랙트 주소. |
+| `amount` | `number` |  | 사람이 읽을 수 있는 금액. |
+| `route` | `BridgeRoute?` | `"auto"` | 사용할 브릿지. [`BridgeRoute`](#bridgeroute) 참조. |
+| `recipient` | `string?` | 서명자 | 대상 주소. |
+| `quote` | `BridgeQuote?` |  | 미리 가져온 견적. OFT 경로에서는 메시징 수수료와 슬리피지 하한선을 그대로 재사용합니다. LI.FI 경로는 항상 새로운 견적을 가져옵니다. |
+| `fromDecimals` | `number?` | `6` | 소스 토큰 소수점 자릿수. LI.FI 경로 전용. OFT 경로는 `BRIDGE_CHAIN_CONFIGS`의 소수점을 사용하며, 다른 값을 전달하면 `StableValidationError`가 발생합니다. |
+| `dstNativeDrop` | `bigint?` |  | 수신자에게 에어드롭할 대상 체인 네이티브 토큰의 wei 단위 ("대상 체인의 가스"). OFT 경로 전용. |
+| `feeBufferBps` | `number?` | `500` | 견적된 메시징 수수료에 대한 패딩(basis points 단위). `0`은 견적된 수수료를 정확히 전송합니다. 0~10000 범위를 벗어나면 에러가 발생합니다. OFT 경로 전용. |
+| `refundAddress` | `string?` | 발신자 | 사용되지 않은 메시징 수수료가 반환되는 주소. OFT 경로 전용. |
 
-USDT0 경로에서 `bridge`는 현재 허용량이 부족할 때 소스 USDT0을 OFT 어댑터에 승인한 다음, LayerZero 수수료를 `msg.value`로 첨부하여 `send`를 호출합니다. 환불 주소는 서명자입니다.
+`OperationResult`를 반환합니다. `txHash`는 소스 체인 트랜잭션입니다. 전달은 비동기적이므로 [`trackBridge`](#trackbridgesrctxhash)로 후속 조치하세요.
+
+Lockbox 경로만 ERC-20 허용량이 필요합니다: 이더리움에서 전송되는 USDT0 및 XAUt0, Sepolia에서 전송되는 USDT0. 다른 모든 배포 방식은 호출자의 토큰을 소각(burn)하므로, SDK는 허용량 확인 및 승인 과정을 건너뜁니다. lockbox 허용량이 0은 아니지만 부족한 경우, SDK는 `approve(n)` 전에 `approve(0)`을 전송합니다. 이는 레거시 USDT가 0이 아닌 허용량을 다른 값으로 덮어쓰는 것을 거부하기 때문입니다.
+
+:::note
+`send`는 트랜잭션이 도착할 때 해당 경로가 요구하는 메시징 수수료를 포함해야 합니다. `msg.value`가 부족하면 엔드포인트가 `LZ_InsufficientFee`와 함께 되돌려지고 가스를 잃게 됩니다. 초과하면 LayerZero가 초과분을 `refundAddress`로 환불합니다. 이것이 `bridge`가 `feeBufferBps`로 `nativeFee`를 패딩하는 이유입니다.
+:::
+
+`dstNativeDrop`은 `nativeFee`에 포함되므로, 전송할 때와 동일한 값으로 견적을 받으세요. 각 경로의 실행자는 에어드롭 금액에 제한을 둡니다. 더 많은 금액을 요청하면 견적은 조용히 제한하는 대신 `StableQuoteError`를 발생시킵니다.
+
+```ts
+const params = { ...bridgeParams, dstNativeDrop: 10n ** 14n };
+const quote = await stable.quoteBridge(params);
+const { txHash } = await stable.bridge({ ...params, quote });
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
+
+### `prepareBridgeCalldata(params)`
+
+서명하거나 전송하지 않고 브릿지 트랜잭션을 생성합니다. 백엔드가 견적을 내고 트랜잭션을 빌드/확인하며, 보유자의 지갑은 서명만 할 때 사용하세요. 1.0.7에 추가됨. OFT 경로 전용: LI.FI로 연결되는 쌍은 에러를 발생시킵니다.
+
+```ts
+const built = await stable.prepareBridgeCalldata({
+  from: "0xUserWallet",
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // 이더리움의 USDT
+  toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // Stable의 USDT0
+  amount: 100,
+});
+
+for (const step of built.steps) {
+  // 순서대로 전송. 다음 전송 전에 각각의 영수증을 기다림.
+  await walletClient.sendTransaction(step);
+}
+```
+
+```text
+{ chainId: 1, asset: "usdt0", steps: [ { chainId: 1, to: "0xdAC1...1ec7", data: "0x095e...", value: 0n }, { chainId: 1, to: "0x6C96...1dee", data: "0xc7c7...", value: 43312500000000n } ], quote: { ... }, send: { ... } }
+```
+
+모든 [`bridge`](#bridgeparams) 매개변수와 함께 서명할 주소인 `from`을 받습니다. 이 주소의 허용량에 따라 SDK가 승인 단계를 추가할지 결정하며, `recipient` 및 `refundAddress`의 기본값이 됩니다.
+
+`BridgeCalldata`를 반환합니다:
+
+| **필드** | **타입** | **설명** |
+| :--- | :--- | :--- |
+| `steps` | `BridgeCalldataStep[]` | 순서대로 전송할 트랜잭션들, 각각 `{ chainId, to, data, value }`. 선택적인 `approve(0)`, 선택적인 `approve(n)`, 그리고 패딩된 메시징 수수료를 `value`로 포함한 `send`. |
+| `chainId` | `number` | 소스 체인. 모든 단계가 이 체인에서 전송됩니다. |
+| `asset` | `"usdt0" \| "xaut0" \| "pyusd"` | 전송이 이동하는 OFT 메시. |
+| `quote` | `BridgeQuote` | 단계가 생성된 견적. 공급되거나 새로 읽어온 견적. |
+| `send` | `object` | 디코딩된 `send` 인수: `dstEid`, `recipient`, `to`, `amountLD`, `minAmountLD`, `extraOptions`, `nativeFee`, `lzTokenFee`, `refundAddress`. |
+
+calldata를 직접 디코딩하지 않고 SDK가 무엇을 만들었는지 확인하려면 `send`를 사용하세요. 확인이 필요한 인코딩을 위해 `OFT_ADAPTER_ABI`와 `buildLzOptions`가 내보내집니다:
+
+```ts
+import { OFT_ADAPTER_ABI } from "@stablechain/sdk";
+import { decodeFunctionData } from "viem";
+
+const { functionName } = decodeFunctionData({
+  abi: OFT_ADAPTER_ABI,
+  data: built.steps.at(-1)!.data as `0x${string}`,
+});
+```
+
+```text
+send
+```
+
+### `estimateBridgeTime(params)`
+
+전송 전 OFT 브릿지 소요 시간을 예측합니다. `fromChain` 및 `toChain`과 선택적인 `fromToken` / `toToken`을 받습니다. 전달 시간은 경로별로 다르며 각 자산이 고유한 경로이므로 토큰을 생략하면 USDT0 경로를 예측합니다. OFT 어댑터가 없는 쌍은 에러가 발생합니다: LI.FI 견적은 자체 ETA를 포함합니다.
+
+```ts
+const est = await stable.estimateBridgeTime({
+  fromChain: Chain.Stable,
+  toChain: Chain.Arbitrum,
+});
+
+console.log(`~${Math.round(est.seconds / 60)} min`);
+```
+
+```text
+~42 min
+```
+
+대기 시간의 대부분은 소스 체인의 최종성(finality) 확보 시간입니다. 경로의 DVN들은 전송이 소스 체인에서 `confirmations` 블록 깊이에 도달하기 전까지는 증명(attest)하지 않습니다. `BridgeTimeEstimate`를 반환합니다:
+
+| **필드** | **타입** | **설명** |
+| :--- | :--- | :--- |
+| `seconds` | `number` | 예측치. 이 값을 표시하세요. |
+| `source` | `"formula" \| "floor" \| "observed"` | 예측치 생성 방식. |
+| `formulaSeconds` | `number?` | 라이브 ULN 설정에 기반한 LayerZero 예측치: `srcBlockTime × confirmations + dstBlockTime × (2 + dvnCount)`. |
+| `observedSeconds` | `number?` | LayerZero Scan에서 최근 메시지의 중앙값 전달 시간. 비교용으로 보고됩니다. |
+| `confirmations` | `number?` | DVN이 대기하는 소스 블록 수, 경로의 ULN 설정에서 읽어옴. |
+| `dvnCount` | `number?` | 경로를 검증하는 DVN의 수. |
+
+`seconds`는 공식을 따릅니다. 이더리움, 아비트럼, 폴리곤, 베라, 플레어에서 SDK는 측정된 체인별 최소값으로 이를 올리고 `source: "floor"`로 보고합니다. 이는 DVN 증명과 비콘 체인 최종성이 공식에 포함되어 있지 않기 때문입니다. `source`는 ULN 설정을 읽을 수 없을 때만 `"observed"`입니다. SDK는 설정과 중앙값을 5분간 캐시합니다. 다시 불러오려면 `clearBridgeEstimateCache()`를 호출하세요.
+
+| **경로** | **확정 블록 수** | **일반적 소요 시간** |
+| :--- | :--- | :--- |
+| 폴리곤 -> Stable | 32 | ~1분 |
+| 이더리움 -> Stable | 65 | ~19.5분 |
+| 아비트럼 -> Stable | 60 | ~22.5분 |
+| 옵티미즘 -> Stable | 1000 | ~33분 |
+| Stable -> 모든 체인 | 3600 | ~42분 |
+| HyperEVM -> Stable | 43200 | ~12시간 |
+
+수치는 2026-08-27 기준 메인넷의 USDT0 경로입니다. 이더리움발 PYUSD는 최소값 제한이 없으며 약 3분 내에 전달됩니다.
+
+### `trackBridge(srcTxHash)`
+
+LayerZero Scan을 통해 진행 중인 OFT 브릿지를 추적합니다. Scan이 아직 인덱싱하지 않은 메시지는 에러를 발생시키는 대신 `"pending"`을 보고하므로, `bridge` 직후에 호출할 수 있습니다.
+
+```ts
+const { txHash } = await stable.bridge(bridgeParams);
+const status = await stable.trackBridge(txHash);
+```
+
+```text
+{ state: "inflight", srcTxHash: "0xabcd...7890", elapsedSeconds: 1027, scanUrl: "https://layerzeroscan.com/tx/0xabcd...7890" }
+```
+
+`BridgeStatus`를 반환합니다. `state`는 `"pending"`, `"inflight"`, `"delivered"`, `"failed"` 중 하나입니다. 전달이 완료되면 `dstTxHash`에 대상 트랜잭션이 포함됩니다. `raw`는 LayerZero Scan 자체의 상태 문자열을 담고 있습니다.
 
 ### `quoteSwap(params)`
 
-거래를 보내지 않고 Stable에서 스왑을 견적합니다. 기본적으로 SDK는 [캐노니컬 Uniswap v3 배포](/ko/reference/dexes), 즉 [Stable Swap](https://swap.stable.xyz)의 배후 컨트랙트에서 거래 가격을 책정합니다. 직접 풀의 모든 수수료 티어에 대해 `QuoterV2`를 호출하고, USDT0을 통한 두 풀 경로도 포함하여 최상의 출력을 유지합니다. 풀 수수료와 가스는 지불하지만, 애그리게이터 수수료는 없습니다.
+트랜잭션을 전송하지 않고 Stable 내에서 스왑 견적을 받습니다. 기본적으로 SDK는 [Stable Swap](https://swap.stable.xyz) 기반인 [공식 Uniswap v3 배포](/ko/reference/dexes)에서 거래가를 책정합니다. 다이렉트 풀의 모든 수수료 티어와 USDT0를 경유하는 2풀 경로에 대해 `QuoterV2`를 호출하고 최선의 결과값을 유지합니다. 애그리게이터 수수료 없이 풀 수수료와 가스비만 지불합니다.
 
 ```ts
 const quote = await stable.quoteSwap({
@@ -159,30 +324,30 @@ const quote = await stable.quoteSwap({
 { route: "uniswap", toAmount: 0.0241, toAmountMin: 0.0239, path: [{ tokenIn: "0x779D...", tokenOut: "0xB8CE...", fee: 500 }], fromAmount: 100000000n, fromToken: "0x779D...", approvalAddress: "0x32ea...", transactionRequest: { ... } }
 ```
 
-견적에는 서명되지 않은 거래와 승인할 스펜더가 포함됩니다. 백엔드는 견적을 내고 `transactionRequest`를 지갑이나 [가스 면제](/ko/explanation/gas-waiver)에 전달할 수 있습니다. 거래의 마감 기한은 견적 후 20분입니다.
+견적에는 서명되지 않은 트랜잭션과 승인할 spender가 포함됩니다. 백엔드는 견적을 받아 `transactionRequest`를 지갑이나 [가스 면제](/ko/explanation/gas-waiver)로 전달할 수 있습니다. 트랜잭션의 기한(deadline)은 견적 후 20분입니다.
 
-`SwapQuote`를 반환합니다.
+`SwapQuote`를 반환합니다:
 
-| **필드** | **유형** | **설명** |
+| **필드** | **타입** | **설명** |
 | :--- | :--- | :--- |
-| `route` | `"uniswap" \| "lifi"` | 견적이 빌드된 장소. |
-| `toAmount` | `number` | 예상 출력, `toToken` 소수 자릿수로 포맷됨. |
-| `toAmountMin` | `number?` | 슬리피지 후 허용되는 최소 출력. Uniswap 경로만 해당. |
-| `path` | `{ tokenIn, tokenOut, fee }[]?` | 거래가 통과하는 풀. Uniswap 경로만 해당. |
-| `fromAmount` | `bigint` | 원시 소스 금액. |
-| `fromToken` | `string` | 승인할 ERC-20. |
-| `approvalAddress` | `string?` | ERC-20 승인을 위한 스펜더(Uniswap 경로에서 `SwapRouter02`). |
-| `transactionRequest` | `{ to, data, value, gasLimit, chainId }` | 서명되지 않은 스왑 거래. `gasLimit`은 Uniswap 경로에서 `""`입니다. 승인 후 지갑이 가스를 추정합니다. |
+| `route` | `"uniswap" \| "lifi"` | 견적이 생성된 장소. |
+| `toAmount` | `number` | 예상 출력값, `toToken` 소수점으로 포맷됨. |
+| `toAmountMin` | `number?` | 슬리피지 적용 후 허용되는 최소 출력값. Uniswap 경로 전용. |
+| `path` | `{ tokenIn, tokenOut, fee }[]?` | 거래가 통과하는 풀. Uniswap 경로 전용. |
+| `fromAmount` | `bigint` | 원본 소스 금액. |
+| `fromToken` | `string` | 승인할 ERC-20 토큰. |
+| `approvalAddress` | `string?` | ERC-20 승인을 위한 spender (Uniswap 경로의 `SwapRouter02`). |
+| `transactionRequest` | `{ to, data, value, gasLimit, chainId }` | 서명되지 않은 스왑 트랜잭션. Uniswap 경로에서 `gasLimit`은 `""`입니다: 승인 후 지갑이 가스를 추정합니다. |
 
-유동성이 없는 풀이 있는 쌍은 `StableQuoteError`와 `provider: "uniswap"` 및 `providerCode: "no_route"`를 발생시킵니다.
+유동성이 없는 쌍은 `provider: "uniswap"` 및 `providerCode: "no_route"`와 함께 `StableQuoteError`를 발생시킵니다.
 
 :::note
-Stable의 Uniswap v3 풀의 유동성은 아직 많은 쌍에서 부족합니다. 사용자에게 `toAmount`를 표시하기 전에 참조 가격과 비교하여 확인하고, `slippageBps`를 타이트하게 유지하십시오.
+Stable의 Uniswap v3 풀 유동성은 많은 쌍에서 아직 얇습니다. 사용자에게 표시하기 전에 기준 가격과 비교하여 `toAmount`를 확인하고 `slippageBps`를 타이트하게 유지하세요.
 :::
 
 ### `swap(params)`
 
-Stable에서 토큰을 스왑합니다. `quoteSwap`과 동일한 라우팅을 사용하고, 허용량이 부족할 때 정확한 금액에 대해 라우터를 승인하며, 영수증을 기다립니다. 견적을 건너뛰려면 미리 가져온 `quote`를 전달하십시오. 토큰을 다른 체인으로 이동하려면 [`bridge`](#bridgeparams)를 사용하십시오.
+Stable에서 토큰을 스왑합니다. `quoteSwap`과 동일한 라우팅을 사용하며, 허용량이 부족할 때 정확한 금액만큼 라우터를 승인하고 영수증을 기다립니다. 견적을 건너뛰려면 미리 가져온 `quote`를 전달하세요. 다른 체인으로 토큰을 이동하려면 [`bridge`](#bridgeparams)를 사용하세요.
 
 ```ts
 const quote = await stable.quoteSwap({ fromToken, toToken, amount: 100 });
@@ -193,28 +358,28 @@ const { txHash, toAmount } = await stable.swap({ fromToken, toToken, amount: 100
 { txHash: "0xabcd...", toAmount: 0.0241 }
 ```
 
-| **매개변수** | **유형** | **기본값** | **설명** |
+| **매개변수** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `fromToken` | `string` | | Stable의 소스 ERC-20 주소. 네이티브 USDT0의 경우 USDT0 ERC-20 주소를 사용하십시오. |
-| `toToken` | `string` | | Stable의 대상 ERC-20 주소. |
-| `amount` | `number` | | 사람이 읽을 수 있는 금액. |
-| `fromDecimals` | `number?` | 온체인 | 소스 토큰 소수 자릿수. Uniswap 경로에서는 토큰에서 읽습니다. LI.FI 경로에서는 기본값 `6`입니다. |
+| `fromToken` | `string` |  | Stable 상의 소스 ERC-20 주소. 네이티브 USDT0의 경우 USDT0 ERC-20 주소를 사용하세요. |
+| `toToken` | `string` |  | Stable 상의 대상 ERC-20 주소. |
+| `amount` | `number` |  | 사람이 읽을 수 있는 금액. |
+| `fromDecimals` | `number?` | 온체인 | 소스 토큰 소수점 자릿수. Uniswap 경로에서는 토큰에서 읽음. LI.FI 경로에서는 기본값 `6`. |
 | `toAddress` | `string?` | 서명자 | 수신자 주소. |
-| `route` | `SwapRoute?` | `"auto"` | 장소. [`SwapRoute`](#swaproute)를 참조하십시오. |
-| `slippageBps` | `number?` | `50` | 기본 포인트 단위의 최대 슬리피지. `toAmountMin`을 설정합니다. Uniswap 경로만 해당. |
-| `quote` | `SwapQuote?` | | 미리 가져온 견적. 견적을 건너뜁니다. 견적의 `route`와 충돌하는 `route`는 `StableValidationError`를 발생시킵니다. |
+| `route` | `SwapRoute?` | `"auto"` | 경로. [`SwapRoute`](#swaproute) 참조. |
+| `slippageBps` | `number?` | `50` | Basis points 단위의 최대 슬리피지. `toAmountMin`을 설정합니다. Uniswap 경로 전용. |
+| `quote` | `SwapQuote?` |  | 미리 가져온 견적. 견적을 건너뜁니다. 견적의 `route`와 충돌하는 `route`를 전달하면 `StableValidationError`가 발생합니다. |
 
 ## `SwapRoute`
 
-`type SwapRoute = "auto" | "uniswap" | "lifi"`. `swap` 및 `quoteSwap`에서 `route` 매개변수를 통해 설정합니다.
+`type SwapRoute = "auto" | "uniswap" | "lifi"`. `swap` 및 `quoteSwap`의 `route` 매개변수로 설정합니다.
 
 | **값** | **동작** |
 | :--- | :--- |
 | `"auto"` | 기본값. `"uniswap"`과 동일. |
-| `"uniswap"` | Stable의 캐노니컬 Uniswap v3 배포. `QuoterV2`로 온체인에서 견적을 내고 `SwapRouter02`를 통해 `slippageBps` 제한과 20분 마감 기한으로 스왑합니다. 메인넷 및 테스트넷에서 작동. |
-| `"lifi"` | LI.FI 애그리게이터. LI.FI의 수수료(기본값 0.25%)를 추가하고, 메인넷만 지원하며, Stable에서 제한된 DEX 범위를 가집니다. |
+| `"uniswap"` | Stable의 공식 Uniswap v3 배포. `QuoterV2`로 온체인 견적을 받고, `slippageBps` 제한 및 20분 기한 내에 `SwapRouter02`로 스왑. 메인넷과 테스트넷에서 작동. |
+| `"lifi"` | LI.FI 애그리게이터. LI.FI 수수료(기본 0.25%)가 추가되며, 메인넷에서만 작동하며 Stable 내 DEX 커버리지가 제한적임. |
 
-SDK는 다음 배포를 사용합니다.
+SDK는 다음 배포를 사용합니다:
 
 | **네트워크** | **`QuoterV2`** | **`SwapRouter02`** |
 | :--- | :--- | :--- |
@@ -223,68 +388,178 @@ SDK는 다음 배포를 사용합니다.
 
 ## `BridgeRoute`
 
-`type BridgeRoute = "auto" | "usdt0" | "lifi"`. `bridge` 및 `quoteBridge`에서 `route` 매개변수를 통해 설정합니다. 1.0.4에서 추가되었습니다.
+`type BridgeRoute = "auto" | "oft" | "usdt0" | "lifi"`. `bridge`, `quoteBridge`, `prepareBridgeCalldata`의 `route` 매개변수로 설정합니다.
 
 | **값** | **동작** |
 | :--- | :--- |
-| `"auto"` | 기본값. 두 체인 모두 아웃바운드 OFT 어댑터를 가지고 있고 `fromToken` / `toToken`이 각 체인의 USDT0일 때 USDT0 경로를 사용합니다. 그렇지 않으면 LI.FI로 폴백합니다. |
-| `"usdt0"` | 네이티브 USDT0 LayerZero OFT 경로를 강제합니다. 쌍에 어댑터가 없거나 토큰이 USDT0이 아닐 때, 수수료를 부과하는 경로로 자동으로 폴백하지 않고 `StableValidationError`를 발생시킵니다. |
-| `"lifi"` | LI.FI 애그리게이터를 강제합니다. 비 USDT0 토큰, 어댑터가 없는 체인, 또는 빠른 경로를 원하고 수수료를 허용할 때 사용하십시오. |
+| `"auto"` | 기본값. `fromToken`과 `toToken`이 명시하는 자산이 양 체인에 배포된 경우 OFT 경로를 사용하고, 그렇지 않으면 LI.FI로 폴백합니다. |
+| `"oft"` | USDT0, XAUt0, PYUSD에 대해 네이티브 LayerZero OFT 경로를 강제합니다. 자산에 대한 어댑터가 없는 쌍의 경우, 수수료를 부과하는 경로로 폴백하는 대신 `StableValidationError`를 발생시킵니다. 1.0.6에 추가됨. |
+| `"usdt0"` | `"oft"`의 사용 중단된 별칭. USDT0으로 경로를 제한하지 않습니다: 토큰 주소가 자산을 결정합니다. |
+| `"lifi"` | LI.FI 애그리게이터를 강제합니다. 다른 토큰, 어댑터가 없는 체인, 또는 빠른 경로를 원하지만 수수료를 감수할 때 사용하세요. |
 
-두 경로는 비용과 속도를 교환합니다.
+두 경로는 비용과 속도를 트레이드오프합니다:
 
-| | **USDT0 (LayerZero OFT)** | **LI.FI** |
+| | **OFT (LayerZero)** | **LI.FI** |
 | :--- | :--- | :--- |
-| 메커니즘 | 소스에서 소각, 대상에서 발행 | 브리지 및 DEX에 걸쳐 집계 |
-| 토큰 | USDT0에서 USDT0만 | LI.FI가 지원하는 모든 쌍 |
-| 수령 금액 | 1:1, 프로토콜 수수료 없음 | 견적, 수수료 및 슬리피지 제외 순액 |
-| 지불 금액 | 소스 가스 + LayerZero 메시징 수수료(`nativeFee`) | 소스 가스 + 애그리게이터 수수료 |
-| 속도 | 느림, DVN 검증 대기 | 빠름 |
-| 테스트넷 | Sepolia 및 Stable 테스트넷에서 작동 | 메인넷 체인만 |
+| 메커니즘 | 소스에서 소각(burn) 또는 잠금(lock), 대상에서 발행(mint) | 브릿지와 DEX 전반에 걸친 애그리게이션 |
+| 토큰 | 동일 자산 간의 USDT0, XAUt0, 또는 PYUSD | LI.FI가 지원하는 모든 쌍 |
+| 수신 금액 | 1:1 (소수점 변환 오차 제외), 프로토콜 수수료 없음 | 견적된 금액 (수수료 및 슬리피지 차감) |
+| 비용 | 소스 가스 + LayerZero 메시징 수수료 (`nativeFee`) | 소스 가스 + 애그리게이터 수수료 |
+| 속도 | 느림 (소스 최종성 및 DVN 검증 대기) | 빠름 |
+| 테스트넷 | Sepolia 및 Stable Testnet의 USDT0 | 메인넷 체인 전용 |
+
+브릿지는 한 자산의 메시 내에서 유지됩니다. USDT0를 넣고 XAUt0를 받는 것과 같은 크로스 자산 요청은 거래이므로, `"auto"`는 이를 LI.FI로 보냅니다.
 
 ```ts
 const bridgeParams = {
   fromChain: Chain.Ethereum,
   toChain: Chain.Stable,
-  fromToken: "0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee", // 이더리움의 USDT0
+  fromToken: "0xdAC17F958D2ee523a2206206994597C13D831ec7", // 이더리움의 USDT (USDT0 lockbox)
   toToken: "0x779Ded0c9e1022225f8E0630b35a9b54bE713736", // Stable의 USDT0
   amount: 100,
-  route: "usdt0" as const,
+  route: "oft" as const,
 };
 
 const quote = await stable.quoteBridge(bridgeParams);
-const { txHash, toAmount } = await stable.bridge({ ...bridgeParams, quote });
+const { txHash } = await stable.bridge({ ...bridgeParams, quote });
 ```
 
 ```text
-{ txHash: "0xabcd...7890", toAmount: 100 }
+{ txHash: "0xabcd...7890" }
 ```
 
-### USDT0 경로의 체인
+:::warning
+이더리움에서는 공식 USDT(`0xdAC17F958D2ee523a2206206994597C13D831ec7`)를 USDT0 토큰으로 전달하세요. 이더리움은 USDT0의 lockbox 체인입니다: 어댑터는 이더리움에서 USDT를 에스크로하고 다른 곳에서 USDT0를 발행합니다. 어댑터 주소(`0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee`)는 토큰이 아니며, `route: "oft"`와 함께 전달하면 `StableValidationError`가 발생합니다.
+:::
 
-`"auto"`는 OFT 어댑터가 배포된 체인에서만 USDT0 경로를 선택합니다. 나머지는 LI.FI로 폴백합니다.
+### OFT 경로상의 체인들
 
-| **체인** | **USDT0 경로** |
-| :--- | :--- |
-| `Chain.Stable` | 예 |
-| `Chain.Ethereum` | 예 |
-| `Chain.Arbitrum` | 예 |
-| `Chain.Ink` | 예 |
-| `Chain.Bera` | 예 |
-| `Chain.MegaETH` | 예 |
-| `Chain.HyperEVM` | 예 |
-| `Chain.StableTestnet` | 예 |
-| `Chain.Sepolia` | 예 |
-| `Chain.Base` | 아니요, LI.FI만 |
-| `Chain.BSC` | 아니요, LI.FI만 |
+각 자산은 고유한 어댑터를 가집니다. 양쪽 체인 모두에 해당 자산에 대한 항목이 있을 때 쌍은 OFT 경로를 취합니다.
+
+| **체인** | **USDT0** | **XAUt0** | **PYUSD** |
+| :--- | :--- | :--- | :--- |
+| `Chain.Stable` | 예 | 예 | 예 |
+| `Chain.Ethereum` | 예 (lockbox) | 예 (lockbox) | 예 |
+| `Chain.Arbitrum` | 예 | 예 |  |
+| `Chain.BSC` |  | 예 |  |
+| `Chain.HyperEVM` | 예 | 예 |  |
+| `Chain.Ink` | 예 | 예 |  |
+| `Chain.Plasma` | 예 | 예 |  |
+| `Chain.Polygon` | 예 | 예 |  |
+| `Chain.Bera` | 예 |  |  |
+| `Chain.Flare` | 예 |  |  |
+| `Chain.MegaETH` | 예 |  |  |
+| `Chain.Optimism` | 예 |  |  |
+| `Chain.Rootstock` | 예 |  |  |
+| `Chain.Sei` | 예 |  |  |
+| `Chain.Unichain` | 예 |  |  |
+| `Chain.XLayer` | 예 |  |  |
+| `Chain.StableTestnet` | 예 |  |  |
+| `Chain.Sepolia` | 예 (lockbox) |  |  |
+| `Chain.Base` |  |  |  |
+
+`Chain.Base`는 어댑터가 없으므로 모든 Base 쌍은 LI.FI를 통과합니다. BSC는 XAUt0는 있지만 USDT0는 없으므로 BSC USDT 브릿지도 LI.FI를 통과합니다.
+
+XAUt0(Tether Gold, 6 decimals)는 1.0.6에 추가되었습니다. 8개 체인 간의 모든 쌍은 양방향으로 연결되어 있습니다. PYUSD(PayPal USD, 6 decimals)는 1.0.9에 추가되었으며 이더리움과 Stable 사이에서만 실행됩니다. 두 PYUSD 어댑터 모두 토큰을 통해 직접 발행하고 소각하므로 양쪽 모두 승인이 필요하지 않습니다.
+
+```ts
+import { Chain, STABLE_PYUSD_ADDRESS } from "@stablechain/sdk";
+
+const { txHash } = await stable.bridge({
+  fromChain: Chain.Ethereum,
+  toChain: Chain.Stable,
+  fromToken: "0x6c3ea9036406852006290770BEdFcAbA0e23A0e8", // 이더리움의 PYUSD
+  toToken: STABLE_PYUSD_ADDRESS,
+  amount: 100,
+});
+```
+
+```text
+{ txHash: "0xabcd...7890" }
+```
 
 :::note
-이 표를 하드코딩하는 대신 `BRIDGE_CHAIN_CONFIGS`를 읽으십시오. `oftAdapter` 및 `lzOutbound !== false` 항목이 있는 엔트리는 USDT0 경로를 통해 보낼 수 있습니다.
+PYUSD 어댑터는 각 방향으로 24시간당 100,000,000 PYUSD로 제한됩니다. 제한을 초과하는 전송은 되돌려집니다. 다른 PYUSD 쌍은 LI.FI로 라우팅되는데, 마지막 확인 시점에 LI.FI는 Stable 내 PYUSD 유동성이 없었으므로 해당 견적은 실패합니다.
 :::
+
+이 표를 하드코딩하기보다 `BRIDGE_CHAIN_CONFIGS`를 읽으세요. [`BRIDGE_CHAIN_CONFIGS`](#bridge_chain_configs)를 참조하세요.
+
+## `stable.authorization`
+
+[ERC-3009](/ko/explanation/erc-3009) 전송을 서명하고 정산합니다. 지급인은 오프라인에서 `TransferWithAuthorization`에 서명하며 가스비를 지불하지 않습니다. 중계자, 수신자 또는 [가스 면제](/ko/explanation/gas-waiver)와 같은 제3자가 나중에 온체인에서 이를 제출합니다. Stable의 USDT0와 PYUSD는 ERC-3009를 네이티브로 구현합니다. 1.0.5에 추가됨.
+
+```ts
+// 지급인: 오프라인 서명 후 HTTP, QR 코드 또는 x402를 통해 결과 전달
+const signed = await stable.authorization.signTransferAuthorization({
+  to: "0xVendor",
+  value: 1_250_000n, // 1.25 USDT0, 원시 6-decimal 단위
+  validBefore: BigInt(Math.floor(Date.now() / 1000) + 3600),
+});
+
+// 제출자: 가스비 없이 확인 후 정산
+const check = await stable.authorization.verifyAuthorization({ signed });
+if (check.ok) await stable.authorization.transferWithAuthorization({ signed });
+```
+
+```text
+0x5e1c...a9d0
+```
+
+| **메서드** | **반환값** | **설명** |
+| :--- | :--- | :--- |
+| `signTransferAuthorization(p)` | `SignedAuthorization` | 이동 가능한 `TransferWithAuthorization` 서명. 오프라인, 가스비 없음. |
+| `signReceiveAuthorization(p)` | `SignedAuthorization` | 동일하나, 수신자(`to`)만 제출 가능. |
+| `transferWithAuthorization(p)` | `Hash` | 서명된 승인 제출, 또는 단일 호출로 서명 및 제출. 누구나 제출 가능. |
+| `receiveWithAuthorization(p)` | `Hash` | 수신자로서 제출. 토큰이 온체인에서 `msg.sender`를 확인. |
+| `cancelAuthorization(p)` | `Hash` | 사용되지 않은 nonce 취소. 이미 진행 중인 정산과 경합할 수 있음. |
+| `prepareTransferWithAuthorization(p)` | `PreparedAuthorizationCall` | 서명 후 중계자가 제출할 `{ to, data, value, chainId, signed }` 반환. |
+| `verifyAuthorization(p)` | `VerifyAuthorizationResult` | 서명자, nonce 상태, 시간 창, 잔액 및 `eth_call` 드라이 런 확인 (가스비 없음). |
+| `getAuthorizationState(p)` | `boolean` | nonce가 사용되거나 취소되면 `true`. |
+| `getAuthorizationUsage(p)` | `AuthorizationUsage` | `AuthorizationUsed` 이벤트에서 nonce를 소비한 트랜잭션을 찾음. 인덱서가 필요 없음. |
+
+`value`는 토큰의 가장 작은 단위인 원시 `bigint`입니다. USDT0는 18-decimal 네이티브 잔액과 달리 ERC-20으로 6-decimal입니다. `token`은 기본적으로 USDT0이며, `nonce`는 32바이트 랜덤 값이 기본값입니다. SDK는 `domain`을 전달하지 않는 한 토큰에서 EIP-712 도메인을 읽습니다(`eip712Domain()`, 실패 시 `name()` 및 버전 `"1"`로 폴백). PYUSD의 경우 `token: STABLE_PYUSD_ADDRESS`를 전달하세요. 도메인 오버라이드는 필요하지 않습니다.
+
+같은 동작이 viem에만 의존하는 독립적인 하위 경로로 제공되며, 브릿지, 스왑, 수익 코드는 포함하지 않습니다. 모든 viem 클라이언트로 호출하거나 `.extend(erc3009Actions)`로 연결하세요:
+
+```ts
+import { erc3009Actions, signTransferAuthorization } from "@stablechain/sdk/erc3009";
+
+const signed = await signTransferAuthorization(walletClient, { to, value, validBefore });
+const client = walletClient.extend(erc3009Actions);
+```
+
+```text
+{ authorization: { from: "0xPayer", to: "0xVendor", value: 1250000n, validAfter: 0n, validBefore: 1767225600n, nonce: "0x..." }, signature: "0x...", v: 27, r: "0x...", s: "0x..." }
+```
+
+지급인이 가스비를 보유하지 않은 상태에서 중계하려면 `prepareTransferWithAuthorization`의 결과를 [`@stablechain/enterprise`](/ko/reference/enterprise-sdk)의 가스 면제로 전달하세요.
+
+### 컨트랙트 서명자
+
+Safe, Alchemy 스마트 월렛 또는 모든 ERC-1271 계정이 지급인이 될 수 있습니다. 1.2.0에 추가됨. `from`에 코드가 있으면 USDT0는 계정 자신의 `isValidSignature`를 통해 서명을 확인합니다.
+
+- **서명.** 스마트 월렛 클라이언트 사용 시 `account` 오버라이드가 없으면, `signTransferAuthorization`, `signReceiveAuthorization`, `cancelAuthorization`은 해당 계정으로 서명합니다. 결과값은 `signatureType: "erc1271"`과 전체 서명을 `signature`에 포함합니다. 서명이 65바이트가 아닐 때 `v`, `r`, `s`는 0입니다.
+- **제출.** SDK는 토큰의 `bytes signature` 오버로드(`ERC3009_SIGNATURE_ABI`로 내보냄)를 통해 컨트랙트 서명을 제출하며, `prepareTransferWithAuthorization`도 해당 오버로드를 인코딩합니다. 스마트 월렛 클라이언트는 사용자 작업 또는 `sendCalls`로 제출합니다.
+- **확인.** `verifyAuthorization`은 주소를 복구하는 대신 ERC-1271을 통해 계정에 문의하고 올바른 오버로드를 드라이 런합니다.
+
+```ts
+const signed = await stable.authorization.signTransferAuthorization({ to, value, validBefore });
+console.log(signed.signatureType);
+```
+
+```text
+erc1271
+```
+
+:::warning
+계정은 서명하기 전에 배포되어야 합니다. 토큰이 계정에 서명 확인을 요청하는데 배포되지 않은 계정은 답변할 수 없으므로, SDK는 `field: "from"`과 함께 `StableValidationError`를 발생시킵니다. 먼저 해당 계정에서 트랜잭션을 하나 전송하세요.
+:::
+
+EOA 키로 서명하려면 `account`를 전달하세요. EIP-7702 계정 소유자는 대리자가 허용하는 일반 ECDSA 서명을 여전히 사용할 수 있습니다.
 
 ## `stable.earn`
 
-Morpho V2 볼트에 USDT0을 공급하여 수익을 얻고, Merkl 인센티브 보상을 청구합니다. 모든 메서드는 `earn` 네임스페이스에 있으며 서명자가 필요합니다. 입금, 인출, 상환 및 calldata 준비 메서드에는 [`StableConfig`](#stableconfig)에 `earn: { vault }`도 필요합니다.
+수익을 얻기 위해 Morpho V2 볼트에 USDT0를 공급하고 Merkl 인센티브 보상을 청구합니다. 모든 메서드는 `earn` 네임스페이스 하에 있으며 서명자가 필요합니다. 예치, 출금, 상환 및 calldata 준비 메서드는 [`StableConfig`](#stableconfig)에 `earn: { vault }`도 필요합니다.
 
 ```ts
 const stable = createStable({
@@ -298,11 +573,11 @@ const stable = createStable({
 stable.earn { deposit, bulkDeposit, withdraw, bulkWithdraw, redeem, forceWithdraw, forceRedeem, prepareDepositCalldata, prepareWithdrawCalldata, prepareRedeemCalldata, incentiveRewards }
 ```
 
-금액 및 공유 수는 사람이 읽을 수 있는 숫자입니다. 자산 및 공유 소수 자릿수는 생략 시 온체인에서 가져옵니다. 입금, 인출, 상환 및 강제 메서드는 `EarnResult` (`{ txHash, idempotencyKey? }`)를 반환하고 영수증을 기다린 후 해결됩니다. 대량 메서드는 `BulkEarnResult`를 반환하고 `incentiveRewards.claim()`은 `MerklClaimResult`를 반환합니다(아래 섹션에서 설명).
+금액과 지분 수는 사람이 읽을 수 있는 숫자입니다. 자산 및 지분 소수점은 생략하면 온체인에서 가져옵니다. 예치, 출금, 상환 및 강제 메서드는 `EarnResult` (`{ txHash, idempotencyKey? }`)를 반환하며 해결되기 전에 영수증을 기다립니다. 벌크 메서드는 `BulkEarnResult`를 반환하고, `incentiveRewards.claim()`은 아래 섹션에 설명된 `MerklClaimResult`를 반환합니다.
 
 ### `deposit(params)`
 
-자산을 볼트에 공급합니다. ERC-20 승인(또는 지갑이 지원하는 경우 허가 서명)을 처리한 다음, 입금을 한 번의 호출로 처리합니다.
+볼트에 자산을 공급합니다. ERC-20 승인(지갑 지원 시 permit 서명)을 처리한 후 예치를 하나의 호출로 수행합니다.
 
 ```ts
 const { txHash } = await stable.earn.deposit({ amount: 100 });
@@ -312,18 +587,18 @@ const { txHash } = await stable.earn.deposit({ amount: 100 });
 { txHash: "0x8f3a...2d41" }
 ```
 
-| **매개변수** | **유형** | **기본값** | **설명** |
+| **매개변수** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `amount` | `number` | | 입금할 기본 자산, 사람이 읽을 수 있는 형식. |
-| `vault` | `string?` | 구성 볼트 | 볼트 주소 재정의. 여러 볼트에 걸쳐 `bulkDeposit`의 항목별로 필요합니다. |
-| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수 자릿수. |
-| `slippageTolerance` | `number?` | `0.0003` | 소수점 형식의 슬리피지(예: `0.003` = 0.3%). Morpho의 기본 0.03%로 설정됩니다. |
-| `depositBuffer` | `number?` | | 이 입금이 소비할 수 있는 볼트 유휴 유동성의 최대 비율(예: `0.8` = 80%). `> 0` 및 `≤ 1`이어야 합니다. 초과 시 전송 전에 오류가 발생합니다. |
-| `idempotencyKey` | `string?` | | 중복 제거 키. 진행 중인 키로 두 번째 호출을 하면 동일한 Promise가 반환됩니다. |
+| `amount` | `number` |  | 예치할 기본 자산 금액 (사람이 읽을 수 있는 단위). |
+| `vault` | `string?` | 설정 볼트 | 볼트 주소 오버라이드. 여러 볼트에 걸친 `bulkDeposit` 시 항목별로 필요. |
+| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수점 자릿수. |
+| `slippageTolerance` | `number?` | `0.0003` | 소수점 슬리피지 (예: `0.003` = 0.3%). 기본값은 Morpho의 0.03%. |
+| `depositBuffer` | `number?` |  | 이 예치가 소비할 수 있는 볼트 유휴 유동성의 최대 비율 (예: `0.8` = 80%). `> 0` 이고 `≤ 1` 이어야 함. 초과 시 전송 전 에러 발생. |
+| `idempotencyKey` | `string?` |  | 중복 제거 키. 진행 중인 키로 두 번째 호출 시 동일한 Promise 반환. |
 
 ### `withdraw(params)`
 
-주어진 양의 기본 자산을 인출합니다. 유휴 볼트 유동성이 부족하면 SDK는 자동으로 볼트의 어댑터에서 할당을 해제하여 차액을 충당합니다.
+주어진 금액만큼의 기본 자산을 출금합니다. 유휴 볼트 유동성이 부족하면 SDK가 자동으로 볼트의 어댑터에서 할당을 해제하여 차액을 충당합니다.
 
 ```ts
 const { txHash } = await stable.earn.withdraw({ amount: 50 });
@@ -333,15 +608,15 @@ const { txHash } = await stable.earn.withdraw({ amount: 50 });
 { txHash: "0xabcd...7890" }
 ```
 
-| **매개변수** | **유형** | **기본값** | **설명** |
+| **매개변수** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `amount` | `number` | | 인출할 기본 자산, 사람이 읽을 수 있는 형식. |
-| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수 자릿수. |
-| `idempotencyKey` | `string?` | | 중복 제거 키. |
+| `amount` | `number` |  | 출금할 기본 자산 금액. |
+| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수점 자릿수. |
+| `idempotencyKey` | `string?` |  | 중복 제거 키. |
 
 ### `redeem(params)`
 
-주어진 수의 볼트 공유를 기본 자산으로 상환합니다. `withdraw`와 마찬가지로 유휴 유동성이 부족하면 어댑터에서 자동으로 할당을 해제합니다.
+볼트 지분을 기본 자산으로 상환합니다. `withdraw`와 마찬가지로 유휴 유동성이 부족하면 자동으로 어댑터에서 할당을 해제합니다.
 
 ```ts
 const { txHash } = await stable.earn.redeem({ shares: 25 });
@@ -351,15 +626,15 @@ const { txHash } = await stable.earn.redeem({ shares: 25 });
 { txHash: "0xabcd...7890" }
 ```
 
-| **매개변수** | **유형** | **기본값** | **설명** |
+| **매개변수** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `shares` | `number` | | 상환할 볼트 공유, 사람이 읽을 수 있는 형식. |
-| `shareDecimals` | `number?` | 온체인 | 볼트 공유 소수 자릿수. |
-| `idempotencyKey` | `string?` | | 중복 제거 키. |
+| `shares` | `number` |  | 상환할 볼트 지분. |
+| `shareDecimals` | `number?` | 온체인 | 볼트 지분 소수점 자릿수. |
+| `idempotencyKey` | `string?` |  | 중복 제거 키. |
 
 ### `bulkDeposit(items, options?)` / `bulkWithdraw(items, options?)`
 
-여러 입금 또는 인출을 순차적으로 실행합니다. 기본적으로 배치는 모든 항목을 시도하고 부분 결과를 반환합니다. 첫 번째 실패 시 중단하고 `StableBulkError`를 발생시키려면 `stopOnError: true`로 설정하십시오.
+일련의 예치나 출금을 순차적으로 실행합니다. 기본적으로 배치 작업은 모든 항목을 시도하고 부분적인 결과를 반환합니다. `stopOnError: true`로 설정하면 첫 번째 실패 시 중단하고 `StableBulkError`를 발생시킵니다.
 
 ```ts
 const result = await stable.earn.bulkDeposit([
@@ -372,18 +647,18 @@ const result = await stable.earn.bulkDeposit([
 { results: [ { status: "fulfilled", txHash: "0x..." }, ... ], succeeded: 2, failed: 0 }
 ```
 
-`items`는 `EarnDepositParams` (또는 `EarnWithdrawParams`) 배열입니다. `options`는 다음을 허용합니다.
+`items`는 `EarnDepositParams` (또는 `EarnWithdrawParams`)의 배열입니다. `options`는 다음을 허용합니다:
 
-| **옵션** | **유형** | **기본값** | **설명** |
+| **옵션** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `idempotencyKey` | `string?` | | 배치 수준 중복 제거 키. |
-| `stopOnError` | `boolean?` | `false` | 부분 결과를 반환하는 대신 첫 번째 실패 시 중단하고 `StableBulkError`를 발생시킵니다. |
+| `idempotencyKey` | `string?` |  | 배치 수준의 중복 제거 키. |
+| `stopOnError` | `boolean?` | `false` | 첫 번째 실패 시 중단하고 `StableBulkError` 발생. |
 
-`BulkEarnResult` (`{ results, succeeded, failed, idempotencyKey? }`)를 반환합니다. `results`의 각 항목은 `{ status: "fulfilled", txHash, vault?, idempotencyKey? }` 또는 `{ status: "rejected", error, vault?, idempotencyKey? }`입니다.
+`BulkEarnResult`를 반환합니다. `results`의 각 항목은 `{ status: "fulfilled", ... }` 또는 `{ status: "rejected", ... }`입니다.
 
 ### `forceWithdraw(params)` / `forceRedeem(params)`
 
-어떤 어댑터 포지션을 먼저 할당 해제할지 명시적으로 제어하여 인출 또는 상환합니다. `withdraw` / `redeem`의 자동 선택 대신 직접 소스 시장을 선택해야 할 때 이 기능을 사용하십시오.
+어떤 어댑터 포지션을 먼저 할당 해제할지 명시적으로 제어하며 출금하거나 상환합니다. `withdraw` / `redeem`의 자동 선택 대신 스스로 소스 시장을 선택해야 할 때 사용하세요.
 
 ```ts
 const { txHash } = await stable.earn.forceWithdraw({
@@ -396,17 +671,17 @@ const { txHash } = await stable.earn.forceWithdraw({
 { txHash: "0xabcd...7890" }
 ```
 
-두 메서드 모두 `deallocations: ForceDeallocation[]` 배열과 선택적 `tokenDecimals`(할당 해제 금액에 사용되는 기본 자산 소수 자릿수; 생략 시 온체인에서 가져옴)를 받습니다. `forceWithdraw`는 `amount`를 받고, `forceRedeem`은 `shares`와 선택적 `shareDecimals`를 받습니다. 각 `ForceDeallocation`은 다음과 같습니다.
+둘 다 `deallocations: ForceDeallocation[]` 배열과 선택적인 `tokenDecimals`를 받습니다. `forceWithdraw`는 `amount`를 받고, `forceRedeem`은 `shares`와 선택적인 `shareDecimals`를 받습니다. 각 `ForceDeallocation`은 다음과 같습니다:
 
-| **필드** | **유형** | **설명** |
+| **필드** | **타입** | **설명** |
 | :--- | :--- | :--- |
-| `adapter` | `string` | 할당 해제할 어댑터 컨트랙트. |
-| `amount` | `number` | 기본 자산 단위로 할당 해제할 금액. |
-| `marketParams` | `object?` | Morpho Blue 시장 어댑터에만 필요: `{ loanToken, collateralToken, oracle, irm, lltv }` (`lltv`는 1e18로 스케일링됨). 볼트 어댑터의 경우 생략. |
+| `adapter` | `string` | 할당을 해제할 어댑터 컨트랙트. |
+| `amount` | `number` | 할당 해제할 기본 자산 단위의 금액. |
+| `marketParams` | `object?` | Morpho Blue 시장 어댑터에만 필요: `{ loanToken, collateralToken, oracle, irm, lltv }` (`lltv`는 1e18 스케일). 볼트 어댑터는 생략 가능. |
 
 ### `prepareDepositCalldata(params)` / `prepareWithdrawCalldata(params)` / `prepareRedeemCalldata(params)`
 
-서명하거나 보내지 않고 거래 calldata를 빌드합니다. 이를 사용하여 릴레이어, 가스 면제 흐름 또는 멀티시그를 통해 거래를 라우팅합니다.
+서명하거나 전송하지 않고 트랜잭션 calldata를 생성합니다. 중계자, 가스 면제 흐름, 다중 서명 등을 통해 트랜잭션을 라우팅할 때 사용하세요.
 
 ```ts
 const { steps, chainId } = await stable.earn.prepareDepositCalldata({ amount: 100 });
@@ -416,11 +691,11 @@ const { steps, chainId } = await stable.earn.prepareDepositCalldata({ amount: 10
 { steps: [ { to: "0x...", data: "0x...", value: 0n } ], chainId: 988 }
 ```
 
-`prepareDepositCalldata`는 `EarnDepositCalldata` (`{ steps, chainId }`)를 반환하며, 여기서 `steps`는 `{ to, data, value }` 트랜잭션의 정렬된 목록입니다. 이는 선택적 토큰 승인과 이은 입금입니다. `prepareWithdrawCalldata` 및 `prepareRedeemCalldata`는 `EarnWithdrawCalldata` (`{ to, data, value, chainId }`)를 반환하며, 단일 트랜잭션입니다. 이들은 서명 counterpart와 동일한 매개변수를 허용합니다.
+`prepareDepositCalldata`는 `EarnDepositCalldata`를 반환하며, `steps`는 `{ to, data, value }` 트랜잭션의 정렬된 목록(토큰 승인 후 예치)입니다. `prepareWithdrawCalldata`와 `prepareRedeemCalldata`는 단일 트랜잭션인 `EarnWithdrawCalldata`를 반환합니다. 서명 메서드와 동일한 매개변수를 받습니다.
 
 ### `incentiveRewards`
 
-서명자에 대한 Merkl 보상 토큰을 가져오고 청구합니다. 이 메서드에는 서명자가 필요하지만 `earn` 볼트 구성은 필요하지 않습니다.
+서명자를 위한 Merkl 보상 토큰을 가져오고 청구합니다. 이 메서드들은 서명자가 필요하지만 `earn` 볼트 구성은 필요하지 않습니다.
 
 ```ts
 const { rewards } = await stable.earn.incentiveRewards.fetch();
@@ -431,15 +706,15 @@ const { txHash, tokenCount } = await stable.earn.incentiveRewards.claim();
 { txHash: "0xabcd...7890", tokenCount: 1 }
 ```
 
-`fetch()`는 `MerklRewardsResult` (`{ chainId, rewards: MerklReward[] }`)를 반환하며, 토큰당 순 청구 가능 금액을 포함합니다. `claim()`은 현재 Merkl Merkle 트리에 커밋된 모든 보상을 청구하고 `MerklClaimResult` (`{ txHash, tokenCount }`)를 반환합니다.
+`fetch()`는 토큰별 청구 가능한 순금액을 포함한 `MerklRewardsResult`를 반환합니다. `claim()`은 현재 Merkl 머클 트리에 커밋된 모든 보상을 청구하고 `MerklClaimResult`를 반환합니다.
 
 :::note
-Merkl은 약 2시간마다 Merkle 트리에 보상을 커밋합니다. 아직 업데이트가 보류 중인 보상은 청구할 수 없습니다. 청구할 보상이 없을 때 `claim()`을 호출하면 `StableValidationError`가 발생합니다.
+Merkl은 대략 2시간마다 보상을 머클 트리에 커밋합니다. 업데이트가 아직 반영되지 않은 보상은 청구할 수 없습니다. 청구할 보상이 없는 상태에서 `claim()`을 호출하면 `StableValidationError`가 발생합니다.
 :::
 
 ## `createStableReader(config)`
 
-볼트 수익률 및 포지션 데이터를 위한 읽기 전용 `StableReader`를 구성합니다. 서명자는 필요하지 않고, 읽고자 하는 주소만 필요합니다.
+볼트 수익률 및 포지션 데이터를 위한 읽기 전용 `StableReader`를 생성합니다. 서명자는 필요하지 않으며 읽고자 하는 주소만 있으면 됩니다.
 
 ```ts
 import { createStableReader, Network } from "@stablechain/sdk";
@@ -457,19 +732,19 @@ StableReader { earn: { getYield, position, preview, withdrawability, incentiveRe
 
 ### `StableReaderConfig`
 
-| **필드** | **유형** | **기본값** | **설명** |
+| **필드** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `address` | `string` | | 포지션 및 보상을 읽을 사용자 주소. 필수. |
-| `earn` | `{ vault: string }` | | 읽을 볼트. 필수: 누락 시 `createStableReader`는 `StableValidationError`를 발생시킵니다. |
+| `address` | `string` |  | 포지션과 보상을 읽을 사용자 주소. 필수. |
+| `earn` | `{ vault: string }` |  | 읽을 볼트. 필수: 누락 시 `StableValidationError` 발생. |
 | `network` | `Network?` | `Network.Mainnet` | 대상 네트워크. |
-| `rpc` | `string?` | 공개 RPC | RPC 재정의. |
+| `rpc` | `string?` | 공개 RPC | RPC 오버라이드. |
 | `merklApiBase` | `string?` | `https://api.merkl.xyz` | Merkl 보상 API 기본 URL. |
 
 ## `StableReader`
 
 ### `getYield()`
 
-볼트의 현재 순 APY 및 수수료 분석을 반환합니다.
+볼트의 현재 순 APY와 수수료 내역을 반환합니다.
 
 ```ts
 const vaultYield = await reader.earn.getYield();
@@ -479,7 +754,7 @@ const vaultYield = await reader.earn.getYield();
 { apy: 0.058, native: 0.041, rewards: [ { symbol: "MORPHO", address: "0x...", apr: 0.017 } ], performanceFee: 0.1, managementFee: 0 }
 ```
 
-`VaultYield`를 반환합니다. `apy`는 보상 부스트를 포함한 수수료 후 총 순 APY이며, `native`는 보상을 제외한 기본 시장 수익률입니다. 모든 값은 소수점 형식입니다(`0.05` = 5%).
+`VaultYield`를 반환합니다. `apy`는 보상 부스트를 포함한 fees 공제 후 전체 순 APY이고, `native`는 보상을 제외한 기본 시장 수익률입니다. 모든 값은 소수점(`0.05` = 5%)입니다.
 
 ### `position()`
 
@@ -493,11 +768,11 @@ const position = await reader.earn.position();
 { shares: 100000000n, sharesFormatted: 100, shareDecimals: 6, assets: 101.2, tokenDecimals: 6, assetAddress: "0x..." }
 ```
 
-원시 `shares` 잔액, `sharesFormatted` 사람 값, 기본 단위의 `assets` 값과 함께 `VaultPosition`을 반환합니다.
+원시 `shares` 잔액, 포맷된 `sharesFormatted` 값, 기본 자산 단위의 `assets` 가치를 포함하는 `VaultPosition`을 반환합니다.
 
 ### `preview(params)`
 
-볼트의 실시간 순 APY를 사용하여 특정 금액의 수익률을 기간별로 예측합니다.
+볼트의 실시간 순 APY를 사용하여 특정 기간 동안의 예상 수익을 계산합니다.
 
 ```ts
 const preview = await reader.earn.preview({ amount: 1000, horizonDays: 30 });
@@ -507,16 +782,16 @@ const preview = await reader.earn.preview({ amount: 1000, horizonDays: 30 });
 { projectedYield: 4.64, apy: 0.058, horizonDays: 30 }
 ```
 
-| **매개변수** | **유형** | **설명** |
+| **매개변수** | **타입** | **설명** |
 | :--- | :--- | :--- |
-| `amount` | `number` | 예측할 원금, 사람이 읽을 수 있는 형식. |
+| `amount` | `number` | 예측할 원금. |
 | `horizonDays` | `number` | 예측 기간(일). |
 
 `YieldPreview` (`{ projectedYield, apy, horizonDays }`)를 반환합니다.
 
 ### `withdrawability(params)`
 
-볼트의 유휴 유동성에서 특정 금액을 즉시 인출할 수 있는지 확인합니다.
+볼트의 유휴 유동성에서 즉시 출금이 가능한지 확인합니다.
 
 ```ts
 const status = await reader.earn.withdrawability({ amount: 5000 });
@@ -526,12 +801,12 @@ const status = await reader.earn.withdrawability({ amount: 5000 });
 { isInstant: true, availableLiquidity: 12500.5, tokenDecimals: 6 }
 ```
 
-| **매개변수** | **유형** | **기본값** | **설명** |
+| **매개변수** | **타입** | **기본값** | **설명** |
 | :--- | :--- | :--- | :--- |
-| `amount` | `number` | | 테스트할 금액, 사람이 읽을 수 있는 형식. |
-| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수 자릿수. |
+| `amount` | `number` |  | 테스트할 금액. |
+| `tokenDecimals` | `number?` | 온체인 | 기본 자산 소수점 자릿수. |
 
-`WithdrawStatus` (`{ isInstant, availableLiquidity, tokenDecimals }`)를 반환합니다. `isInstant`가 `false`인 경우, 인출에는 어댑터 할당 해제가 필요하며, 이는 `stable.earn.withdraw`가 자동으로 처리합니다.
+`WithdrawStatus`를 반환합니다. `isInstant`가 `false`이면 출금 시 어댑터 할당 해제가 필요하며, 이는 `stable.earn.withdraw`가 자동으로 처리합니다.
 
 ### `incentiveRewards.fetch()`
 
@@ -547,7 +822,7 @@ const { rewards } = await reader.earn.incentiveRewards.fetch();
 
 `MerklRewardsResult`를 반환합니다.
 
-## 열거형
+## 열거형 (Enums)
 
 ### `Network`
 
@@ -558,25 +833,33 @@ const { rewards } = await reader.earn.incentiveRewards.fetch();
 
 ### `Chain`
 
-`quoteBridge` 및 `bridge`에서 사용됩니다. 각 항목에는 해당 `CHAIN_CONFIGS` 항목이 있습니다. 두 테스트넷 항목은 완전성을 위해 정의되었지만 LI.FI는 이를 거부합니다. 브리징은 메인넷 체인 간에만 작동합니다.
+브릿지 메서드에서 사용됩니다. 각 항목은 대응하는 `CHAIN_CONFIGS` 항목을 가집니다. LI.FI는 두 테스트넷 항목을 거부하므로 테스트넷 브릿지는 OFT 경로에서만 작동합니다.
 
 | **열거형** | **네트워크** | **체인 ID** |
 | :--- | :--- | :--- |
 | `Chain.Sepolia` | 이더리움 Sepolia | 11155111 |
-| `Chain.StableTestnet` | Stable 테스트넷 | 2201 |
-| `Chain.Stable` | Stable 메인넷 | 988 |
+| `Chain.StableTestnet` | Stable Testnet | 2201 |
+| `Chain.Stable` | Stable Mainnet | 988 |
 | `Chain.Ethereum` | 이더리움 | 1 |
 | `Chain.Arbitrum` | Arbitrum One | 42161 |
 | `Chain.Ink` | Ink | 57073 |
 | `Chain.Bera` | Berachain | 80094 |
 | `Chain.MegaETH` | MegaETH | 4326 |
 | `Chain.Base` | Base | 8453 |
-| `Chain.BSC` | BNB 스마트 체인 | 56 |
+| `Chain.BSC` | BNB Smart Chain | 56 |
 | `Chain.HyperEVM` | HyperEVM | 999 |
+| `Chain.Polygon` | 폴리곤 | 137 |
+| `Chain.Plasma` | Plasma | 9745 |
+| `Chain.Optimism` | OP Mainnet | 10 |
+| `Chain.Unichain` | Unichain | 130 |
+| `Chain.Sei` | Sei | 1329 |
+| `Chain.Flare` | Flare | 14 |
+| `Chain.XLayer` | X Layer | 196 |
+| `Chain.Rootstock` | Rootstock | 30 |
 
 ## `CHAIN_CONFIGS`
 
-`Chain` 열거형으로 키가 지정된 `Partial<Record<Chain, ChainConfig>>`입니다. 각 항목은 `id`, `rpc`, `usdt`, `decimals`를 노출합니다. 지원되는 체인에서 캐노니컬 USDT 주소가 필요하지만 하드코딩하고 싶지 않을 때 사용하십시오.
+`Chain` 열거형으로 키가 지정된 `Partial<Record<Chain, ChainConfig>>`입니다. 각 항목은 `id`, `rpc`, `usdt`, `decimals`를 노출합니다. 하드코딩 없이 지원되는 체인의 공식 USDT 주소가 필요할 때 사용하세요.
 
 ```ts
 import { CHAIN_CONFIGS, Chain } from "@stablechain/sdk";
@@ -590,54 +873,63 @@ console.log(CHAIN_CONFIGS[Chain.Stable]);
 
 ## `BRIDGE_CHAIN_CONFIGS`
 
-`Partial<Record<Chain, BridgeChainConfig>>`. USDT0 경로에 필요한 LayerZero 필드를 사용하여 `ChainConfig`를 확장합니다. 1.0.4에서 추가되었습니다. `route: "usdt0"`로 `bridge`를 호출하기 전에 체인이 USDT0 경로를 통해 전송할 수 있는지 확인하는 데 사용하십시오.
+`Partial<Record<Chain, BridgeChainConfig>>`. OFT 경로에 필요한 LayerZero 필드로 `ChainConfig`를 확장합니다. 1.0.4에 추가됨. `bridge` 호출 시 `route: "oft"`를 사용하기 전에 체인이 자산을 보낼 수 있는지 확인하는 데 사용하세요.
 
-| **필드** | **유형** | **설명** |
+| **필드** | **타입** | **설명** |
 | :--- | :--- | :--- |
-| `lzEid` | `number` | 체인의 LayerZero V2 엔드포인트 ID. |
-| `oftAdapter` | `Address?` | OFT 어댑터 주소. 어댑터가 배포되지 않은 체인에는 없음. |
-| `lzOutbound` | `boolean?` | 어댑터가 존재하지만 아웃바운드 전송 경로가 구성되지 않은 경우 `false`. 없는 경우 아웃바운드가 작동함을 의미. |
+| `lzEid` | `number` | 해당 체인의 LayerZero V2 엔드포인트 ID. |
+| `tokens` | `Partial<Record<BridgeAsset, BridgeTokenConfig>>` | `"usdt0"`, `"xaut0"`, `"pyusd"`로 키가 지정된 체인의 OFT 배포. 각각 토큰 `address`, `decimals`, `oftAdapter`, `approvalRequired` (lockbox 체인에서 `true`), 선택적인 `lzOutbound`, `minDeliverySec`를 포함. |
+| `oftAdapter` | `Address?` | USDT0 어댑터. 호환성을 위해 유지됨: `tokens.usdt0.oftAdapter`를 우선 사용. |
+| `lzOutbound` | `boolean?` | USDT0 어댑터가 있지만 아웃바운드 전송 경로가 구성되지 않은 경우 `false`. 생략 시 아웃바운드 동작. |
+| `blockTimeSec` | `number?` | 평균 블록 시간 (`estimateBridgeTime`에서 사용). |
+| `minDeliverySec` | `number?` | 이 체인에서의 전송을 위해 측정된 전달 하한값 (`estimateBridgeTime`에서 사용). |
+
+`bridgeAssetFor(config, token)`은 주소가 체인 상의 어떤 자산인지 알려줍니다:
 
 ```ts
-import { BRIDGE_CHAIN_CONFIGS, Chain } from "@stablechain/sdk";
+import { BRIDGE_CHAIN_CONFIGS, bridgeAssetFor, Chain } from "@stablechain/sdk";
 
 const src = BRIDGE_CHAIN_CONFIGS[Chain.Arbitrum];
-console.log(Boolean(src?.oftAdapter) && src?.lzOutbound !== false);
+console.log(src?.tokens.xaut0?.oftAdapter);
+console.log(bridgeAssetFor(src!, "0x40461291347e1eCbb09499F3371D3f17f10d7159"));
 ```
 
 ```text
-true
+0xf40542a7B66AD7C68C459EE3679635D2fDB6dF39
+xaut0
 ```
 
-## 상수
+## 상수 (Constants)
 
-캐노니컬 메인넷 주소로, 하드코딩할 필요 없이 내보내집니다.
+하드코딩을 방지하기 위해 내보내진 공식 메인넷 주소들입니다.
 
 ```ts
-import { STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
+import { STABLE_PYUSD_ADDRESS, STABLE_USDT_ADDRESS, STABLE_VAULT_ADDRESS } from "@stablechain/sdk";
 ```
 
 ```text
 STABLE_USDT_ADDRESS  0x779ded0c9e1022225f8e0630b35a9b54be713736
+STABLE_PYUSD_ADDRESS 0x28F1f38a9F7dB1f769A71aF0a13E8BACe2ab0E9f
 STABLE_VAULT_ADDRESS 0xb7Df8db22A5DBBFA9ebeb94b3910aec6a4f05c08
 ```
 
 | **상수** | **설명** |
 | :--- | :--- |
 | `STABLE_USDT_ADDRESS` | Stable 메인넷의 USDT 토큰 주소. |
-| `STABLE_VAULT_ADDRESS` | Stable 메인넷의 기본 Morpho V2 수익 볼트. `earn: { vault }`에 전달. |
+| `STABLE_PYUSD_ADDRESS` | Stable 메인넷의 PayPal USD (6 decimals). `transfer({ token })`, `authorization` 메서드, PYUSD 기반 볼트에서 작동. 1.0.9에 추가됨. |
+| `STABLE_VAULT_ADDRESS` | Stable 메인넷의 기본 Morpho V2 볼트. `earn: { vault }`에 전달하세요. |
 
-## 오류
+## 에러 (Errors)
 
-모든 SDK 오류는 viem의 `BaseError`를 확장하는 `StableError`를 확장합니다. 오류는 구조화된 메타데이터를 포함하므로 `error.name` 또는 `instanceof`에 따라 분기할 수 있습니다.
+모든 SDK 에러는 viem의 `BaseError`를 확장하는 `StableError`를 확장합니다. 에러는 구조화된 메타데이터를 포함하므로 `error.name` 또는 `instanceof`로 분기할 수 있습니다.
 
-| **클래스** | **발생 시점** | **유용한 필드** |
+| **클래스** | **발생 상황** | **유용한 필드** |
 | :--- | :--- | :--- |
-| `StableValidationError` | 매개변수 유효성 검사 실패(잘못된 주소, 유한하지 않은 금액, 지원되지 않는 체인, 어댑터 또는 비 USDT0 토큰이 없는 쌍에 대한 `route: "usdt0"`). | `field`, `value` |
-| `StableQuoteError` | 견적 요청 실패. `provider`는 `"lifi"`, `"layerzero"`, 또는 `"uniswap"`입니다. | `provider`, `httpStatus`, `providerCode`, `body` |
-| `StableTransactionError` | 온체인 단계 실패: 체인 전환, 승인, 전송 또는 되돌리기. | `phase`, `txHash`, `chainId`, `revertReason` |
-| `StableNetworkError` | 기본 HTTP/RPC 호출 실패(예: Morpho 또는 Merkl API). | `url` |
-| `StableBulkError` | `stopOnError: true`로 실행된 `bulkDeposit` 또는 `bulkWithdraw`가 첫 번째 실패에 도달. | `results`, `succeeded`, `failed` |
+| `StableValidationError` | 매개변수 유효성 검사 실패 (잘못된 주소, 비한정 금액, 지원되지 않는 체인, 자산 어댑터가 없는 쌍에서 `route: "oft"` 등). | `field`, `value` |
+| `StableQuoteError` | 견적 요청 실패. `provider`는 `"lifi"`, `"layerzero"` 또는 `"uniswap"`. | `provider`, `httpStatus`, `providerCode`, `body` |
+| `StableTransactionError` | 온체인 단계 실패: 체인 전환, 서명, 승인, 전송 또는 revert. | `phase`, `txHash`, `chainId`, `revertReason` |
+| `StableNetworkError` | 하위 HTTP/RPC 호출 실패 (예: Morpho 또는 Merkl API). | `url` |
+| `StableBulkError` | `stopOnError: true`로 실행된 `bulkDeposit` 또는 `bulkWithdraw`에서 첫 번째 실패 발생. | `results`, `succeeded`, `failed` |
 
 ```ts
 import { StableTransactionError } from "@stablechain/sdk";
@@ -646,7 +938,7 @@ try {
   await stable.transfer({ from, to, amount: 1 });
 } catch (err) {
   if (err instanceof StableTransactionError && err.phase === "switch_chain") {
-    // 사용자가 체인 전환을 거부했습니다.
+    // 사용자가 체인 전환 거부
   }
   throw err;
 }
@@ -658,8 +950,8 @@ StableTransactionError: transfer: wallet rejected or failed to switch to chain 9
   Chain ID: 988
 ```
 
-## 다음 권장 사항
+## 다음 단계 추천
 
-- [**SDK 퀵스타트**](/ko/tutorial/sdk-quickstart): SDK를 설치하고 테스트넷에서 첫 번째 전송을 실행합니다.
-- [**viem과 함께 사용**](/ko/how-to/sdk-with-viem): 프라이빗 키, 브라우저 지갑, 사전 빌드된 서명자 간에 전환합니다.
-- [**wagmi와 함께 사용**](/ko/how-to/sdk-with-wagmi): 훅을 사용하여 React 앱에 SDK를 연결합니다.
+- [**SDK 퀵스타트**](/ko/tutorial/sdk-quickstart): SDK를 설치하고 테스트넷에서 첫 번째 전송을 실행해보세요.
+- [**viem과 함께 사용하기**](/ko/how-to/sdk-with-viem): 프라이빗 키, 브라우저 지갑, 미리 빌드된 서명자 간 전환 방법을 알아보세요.
+- [**wagmi와 함께 사용하기**](/ko/how-to/sdk-with-wagmi): React 앱에서 훅을 사용하여 SDK를 통합해보세요.

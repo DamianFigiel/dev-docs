@@ -1,23 +1,23 @@
 ---
 source_path: tutorial/sdk-quickstart.mdx
-source_sha: 45ac4e8890b38a2dbbba6ac27b412c15d3e1bbbe
+source_sha: 8755c85c37a6601464b0fa8b058765dddf87aa31
 title: "SDK 快速入门"
-description: "安装 Stable SDK，在测试网上发送您的第一笔 USDT0 转账，并预览主网桥接报价。"
+description: "安装 Stable SDK，在测试网上发送你的第一笔 USDT0 转账，并预览主网跨链报价。"
 diataxis: "tutorial"
 ---
 
 # SDK 快速入门
 
-您将安装 `@stablechain/sdk`，创建一个由私钥签名的客户端，在 Stable 测试网上发送 USDT0 转账，并获取一个主网桥接报价。总耗时：大约五分钟。
+你将安装 `@stablechain/sdk`，创建一个由私钥签名的客户端，在 Stable 测试网上发送一笔 USDT0 转账，并获取一笔主网跨链报价。总用时：约五分钟。
 
 :::note
-Stable 使用 USDT0 作为 Gas 代币。您只需要测试网 USDT0 即可进行交易。无需为单独的原生资产充值。
+Stable 使用 USDT0 作为 Gas 代币。你只需拥有测试网 USDT0 即可进行交易。无需其他原生资产来支付费用。
 :::
 
-## 前提条件
+## 前置要求
 
 - Node.js 20 或更高版本
-- 一个拥有测试网 USDT0 的测试私钥。请参阅[为您的测试网钱包充值](/cn/how-to/use-faucet)。
+- 一个存有测试网 USDT0 的测试私钥。请参阅 [为你的测试网钱包充值](/cn/how-to/use-faucet)。
 
 ## 1. 安装
 
@@ -31,9 +31,9 @@ npm install @stablechain/sdk viem dotenv
 added 3 packages, audited 4 packages in 2s
 ```
 
-`type=module` 允许您在下面的步骤中使用顶层 `await`；没有它，`tsx` 会拒绝脚本。
+`type=module` 允许你在下方步骤中使用顶级 `await`；否则 `tsx` 将无法运行该脚本。
 
-保存您的测试密钥：
+保存你的测试密钥：
 
 ```bash
 echo "PRIVATE_KEY=0xYOUR_TEST_KEY" > .env
@@ -62,11 +62,11 @@ console.log("Signer:", account.address);
 Signer: 0xYourAddress
 ```
 
-`createStable` 接受三种签名模式：`account`（服务器端，如上所示）、`transport`（通过 `custom(window.ethereum)` 的浏览器钱包）或 `walletClient`（预构建的 viem `WalletClient`）。有关这三种模式，请参阅[将 SDK 与 viem 结合使用](/cn/how-to/sdk-with-viem)。
+`createStable` 支持三种签名模式：`account`（服务端，如上所示）、`transport`（通过 `custom(window.ethereum)` 使用浏览器钱包）或 `walletClient`（预先构建的 viem `WalletClient`）。请参阅 [在 SDK 中使用 viem](/cn/how-to/sdk-with-viem) 查看全部三种方式。
 
 ## 3. 发送 USDT0 转账
 
-追加到 `index.ts`：
+在 `index.ts` 中追加以下代码：
 
 ```ts
 const { txHash } = await stable.transfer({
@@ -89,11 +89,11 @@ Signer: 0xYourAddress
 Transfer: 0x8f3a...2d41
 ```
 
-在[测试网浏览器](https://testnet.stablescan.xyz)上打开哈希以确认。
+在 [测试网浏览器](https://testnet.stablescan.xyz) 上打开该哈希以进行确认。
 
-## 4. 桥接报价
+## 4. 获取跨链报价
 
-`bridge` 有两条路线：通过 LayerZero 的原生 USDT0 路径，以及用于其他所有情况的 LI.FI。下面的报价是 USDT 到 USDT0 的配对，所以它通过 LI.FI，它支持 Stable 主网但不支持任何测试网。`quoteBridge` 是一个只读调用（不需要签名、不需要 Gas、不需要资金），因此您可以使用相同的密钥预览主网桥接。追加：
+`bridge` 有两条路由：基于 LayerZero 的原生 USDT0 路径，以及处理其他所有代币的 LI.FI。下面的报价是一对 USDT 到 USDT0 的交易，因此它通过 LI.FI 进行，该协议支持 Stable 主网但不支持测试网。`quoteBridge` 是一个只读调用（无需签名、无需 Gas、无需资金），因此你可以使用相同的密钥预览主网跨链。追加代码：
 
 ```ts
 import { Chain } from "@stablechain/sdk";
@@ -115,16 +115,16 @@ console.log("Bridge quote:", bridgeQuote);
 ```
 
 ```text
-Bridge quote: { toAmount: 99.73 }
+Bridge quote: { toAmount: 100, nativeFee: 41250000000000n, nativeFeeMax: 43312500000000n, lzTokenFee: 0n, estimate: { seconds: 1170, ... }, ... }
 ```
 
-将报价传递给 `stableMainnet.bridge({ ...params, quote })` 以执行。SDK 处理批准和链切换。
+将报价传入 `stableMainnet.bridge({ ...params, quote })` 即可执行。SDK 会自动处理授权和链切换。
 
-如果您报价的是 USDT0 到 USDT0，SDK 将会采取原生 USDT0 路径：1:1 且没有协议费用，报价将包含 LayerZero 消息的 `nativeFee` 和 `lzTokenFee`，而不是减少的 `toAmount`。该路径也适用于 Sepolia 和 Stable 测试网。设置 `route: "usdt0"` 或 `route: "lifi"` 以强制选择一个。有关权衡和每链支持，请参阅 [`BridgeRoute`](/cn/reference/sdk#bridgeroute)。
+在以太坊上，USDT 是 USDT0 的 OFT 适配器锁定的代币，因此该配对走的是原生 OFT 路由：1:1 兑换且无协议费用。你需要支付源链 Gas 以及 `nativeFee` 中的 LayerZero 消息传递费用，`estimate` 会告知你所需的送达时间。OFT 路由在 Sepolia 和 Stable 测试网上同样适用。没有 OFT 部署的配对将通过 LI.FI 进行，LI.FI 返回的 `toAmount` 是扣除其费用后的净额。设置 `route: "oft"` 或 `route: "lifi"` 可强制使用特定路由。请参阅 [`BridgeRoute`](/cn/reference/sdk#bridgeroute) 了解权衡和各链支持情况。
 
-## 5. 兑换
+## 5. 交易
 
-同链兑换遵循相同的模式。`stable.quoteSwap` 在 Stable 的 [Uniswap v3 矿池](/cn/reference/dexes)上进行交易定价，并返回预期输出和预构建的交易。`stable.swap({ ...params, quote })` 执行它，内部处理 ERC-20 批准。该示例使用步骤 4 中的 `stableMainnet` 客户端在主网上报价。像 `quoteBridge` 一样，它是只读的。兑换也适用于测试网，针对测试网 Uniswap v3 部署。追加：
+同链交易遵循相同的模式。`stable.quoteSwap` 会在 Stable 的 [Uniswap v3 池](/cn/reference/dexes) 上为交易定价，并返回预期的输出金额和一个预构建的交易。`stable.swap({ ...params, quote })` 执行交易，并由内部处理 ERC-20 授权。该示例使用第 4 步中的 `stableMainnet` 客户端在主网上进行报价。与 `quoteBridge` 一样，这是只读的。交易也可以在测试网上针对测试网的 Uniswap v3 部署进行。追加代码：
 
 ```ts
 const swapQuote = await stableMainnet.quoteSwap({
@@ -139,15 +139,15 @@ console.log("Receive:", swapQuote.toAmount, "at least", swapQuote.toAmountMin);
 Receive: 0.0241 at least 0.0239
 ```
 
-`toAmountMin` 是在默认 0.5% 滑点限制后的输出。设置 `slippageBps` 以更改它。
+`toAmountMin` 是在默认 0.5% 滑点限制下的输出金额。设置 `slippageBps` 可修改该值。
 
 :::note
-当没有矿池为某个交易对提供流动性时，`quoteSwap` 和 `swap` 会抛出 `StableQuoteError`，其 `providerCode: "no_route"`。有关完整的 API，请参阅 [SDK 参考中的 `quoteSwap`](/cn/reference/sdk#quoteswapparams)。
+当没有任何流动性池支持某交易对时，`quoteSwap` 和 `swap` 会抛出 `StableQuoteError` 并附带 `providerCode: "no_route"`。请参阅 [SDK 参考中的 `quoteSwap`](/cn/reference/sdk#quoteswapparams) 获取完整 API 信息。
 :::
 
-## 接下来推荐
+## 推荐阅读
 
-- [**SDK 参考**](/cn/reference/sdk)：每个参数、返回类型和错误类。
-- [**使用 SDK 获取收益**](/cn/how-to/earn-yield)：将 USDT0 存入主网保险库，查看您的 APY 和头寸，然后提取。
-- [**与 viem 一起使用**](/cn/how-to/sdk-with-viem)：在私钥、浏览器钱包和预构建的 `WalletClient` 签名之间切换。
-- [**与 wagmi 一起使用**](/cn/how-to/sdk-with-wagmi)：使用 wagmi 钩子将 SDK 接入 React 应用程序。
+- [**SDK 参考**](/cn/reference/sdk)：包含所有参数、返回类型和错误类。
+- [**使用 SDK 获取收益**](/cn/how-to/earn-yield)：将 USDT0 存入主网金库，检查你的 APY 和仓位，并进行提现。
+- [**与 viem 搭配使用**](/cn/how-to/sdk-with-viem)：在私钥、浏览器钱包和预构建的 `WalletClient` 签名方式之间进行切换。
+- [**与 wagmi 搭配使用**](/cn/how-to/sdk-with-wagmi)：使用 wagmi 钩子将 SDK 集成到 React 应用中。
