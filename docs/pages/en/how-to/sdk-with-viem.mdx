@@ -103,63 +103,7 @@ const { txHash } = await stable.transfer({ from, to: "0xRecipient", amount: 5 })
 
 ## Smart wallets
 
-Pass a smart wallet's client as `walletClient`. The SDK sends each operation as one atomic batch, so a swap's `approve` and swap land in a single user operation. Requires `@stablechain/sdk` 1.2.0 or later. The SDK adds no dependency: install the smart wallet library yourself.
-
-:::code-group
-```ts [Safe (permissionless)]
-import { createStable, Network } from "@stablechain/sdk";
-import { createSmartAccountClient } from "permissionless";
-import { toSafeSmartAccount } from "permissionless/accounts";
-import { createPublicClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { stable as stableChain } from "viem/chains";
-
-const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-const publicClient = createPublicClient({ chain: stableChain, transport: http() });
-
-const safe = await toSafeSmartAccount({ client: publicClient, owners: [owner], version: "1.4.1" });
-const walletClient = createSmartAccountClient({
-  account: safe,
-  chain: stableChain,
-  bundlerTransport: http(process.env.BUNDLER_URL),
-});
-
-const stable = createStable({ network: Network.Mainnet, walletClient });
-const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
-```
-
-```ts [Alchemy smart wallet]
-import { createStable, Network } from "@stablechain/sdk";
-import { alchemyWalletTransport, createSmartWalletClient } from "@alchemy/wallet-apis";
-import { privateKeyToAccount } from "viem/accounts";
-import { stable as stableChain } from "viem/chains";
-
-const owner = privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`);
-
-const walletClient = createSmartWalletClient({
-  transport: alchemyWalletTransport({ apiKey: process.env.ALCHEMY_API_KEY }),
-  chain: stableChain,
-  signer: owner,
-});
-
-const stable = createStable({ network: Network.Mainnet, walletClient });
-const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 });
-```
-:::
-
-```text
-{ txHash: "0x4b7e...c210", toAmount: 0.0024 }
-```
-
-`txHash` is the transaction that carried the batch. Both clients accept an optional paymaster to sponsor gas. A browser wallet that reports atomic batching through EIP-5792 also gets one batch, with no extra setup. See [Smart wallets](/en/reference/sdk#smart-wallets) in the reference for how the SDK picks the send path.
-
-:::warning
-A smart account client is bound to one chain. To bridge from another chain, build a client for that chain. The SDK throws `StableValidationError` rather than send from the wrong one.
-:::
-
-:::note
-Smart wallet clients send through a bundler or a wallet API, which doesn't answer `eth_call`. Read chain state through a public client, or pass `rpc` to `createStable`.
-:::
+Pass a smart wallet's client, such as a Safe through permissionless or an Alchemy smart wallet, as `walletClient`. The SDK sends each operation's approval and action as one atomic batch. Requires `@stablechain/sdk` 1.2.0 or later. For setup, see [Use the SDK with a smart wallet](/en/how-to/sdk-with-smart-wallets).
 
 ## Pick a mode
 
@@ -172,6 +116,7 @@ Smart wallet clients send through a bundler or a wallet API, which doesn't answe
 
 ## Next recommended
 
+- [**Use with a smart wallet**](/en/how-to/sdk-with-smart-wallets): Batch approvals and actions from a Safe or an Alchemy smart wallet.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app through wagmi hooks.
 - [**SDK reference**](/en/reference/sdk): Every config field, method, enum, and error class.
 - [**SDK quickstart**](/en/tutorial/sdk-quickstart): Run your first transfer, bridge, and swap on testnet.

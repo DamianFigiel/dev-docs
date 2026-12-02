@@ -36,6 +36,7 @@ txHash: 0x8f3a...2d41
 - **`quoteSwap` / `swap`**: same-chain token swaps on Stable's canonical Uniswap v3 deployment, with slippage protection and ERC-20 approval handled internally. No aggregator fee.
 - **`authorization`**: sign [ERC-3009](/en/explanation/erc-3009) transfers offline and settle them later, so the payer pays no gas. Also shipped as the standalone `@stablechain/sdk/erc3009` subpath.
 - **`earn`**: supply USDT0 into a Morpho V2 vault to earn yield, withdraw or redeem, and claim Merkl incentive rewards. Approvals and adapter deallocations are handled for you.
+- **Smart wallets**: pass a Safe, an Alchemy smart wallet, or an EIP-5792 wallet as `walletClient`, and each operation's approval and action go out as one atomic batch. Added in 1.2.0.
 - **`createStableReader`**: a read-only client for vault APY, your position, yield projections, and instant-withdrawability checks. No signer required.
 
 The SDK is published on npm as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk) and requires `viem >= 2.0.0` as a peer dependency.
@@ -88,6 +89,7 @@ The SDK signs with any viem-compatible signer: a private-key `Account`, a browse
 - [**SDK reference**](/en/reference/sdk): Every method, config option, enum, and error class.
 - [**Use with viem**](/en/how-to/sdk-with-viem): Server-side accounts, browser wallets, smart wallets, and bring-your-own `WalletClient`.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app with `useWalletClient` and hooks.
+- [**Use with a smart wallet**](/en/how-to/sdk-with-smart-wallets): Batch approvals and actions from a Safe or an Alchemy smart wallet.
 
 ## Next recommended
 

@@ -79,7 +79,7 @@ The SDK probes the client at runtime and picks the send path:
 
 `txHash` is the transaction that carried the batch. The SDK doesn't call `switchChain` on a smart account client. A smart account client is bound to one chain, so bridging from another chain needs a client for that chain: the SDK throws `StableValidationError` with `field: "walletClient"` rather than send on the wrong one. `earn.deposit` sends an approval instead of a permit signature, since the approval rides in the same batch.
 
-For setup with a Safe or an Alchemy smart wallet, see [Use the SDK with viem](/en/how-to/sdk-with-viem#smart-wallets).
+For setup with a Safe or an Alchemy smart wallet, see [Use the SDK with a smart wallet](/en/how-to/sdk-with-smart-wallets).
 
 ## `StableClient`
 
@@ -953,3 +953,4 @@ StableTransactionError: transfer: wallet rejected or failed to switch to chain 9
 - [**SDK quickstart**](/en/tutorial/sdk-quickstart): Install the SDK and run your first transfer on testnet.
 - [**Use with viem**](/en/how-to/sdk-with-viem): Switch between private-key, browser-wallet, and pre-built signers.
 - [**Use with wagmi**](/en/how-to/sdk-with-wagmi): Wire the SDK into a React app with hooks.
+- [**Use with a smart wallet**](/en/how-to/sdk-with-smart-wallets): Send each operation as one atomic batch from a Safe or an Alchemy smart wallet.

@@ -563,6 +563,10 @@
               "link": "/en/how-to/sdk-with-viem"
             },
             {
+              "text": "Smart Wallet Integration",
+              "link": "/en/how-to/sdk-with-smart-wallets"
+            },
+            {
               "text": "Wagmi Integration",
               "link": "/en/how-to/sdk-with-wagmi"
             }
