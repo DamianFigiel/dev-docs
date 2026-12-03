@@ -33,6 +33,10 @@ jobs:
 
       - name: Build docs
         run: npm run docs:build
+        env:
+          # Prerendering all three locales outgrew the 7 GB default heap.
+          # ubuntu-latest on a public repo has 16 GB RAM; leave room for the OS.
+          DOCS_BUILD_HEAP_MB: 12288
 
       # Label the deployment with the commit so the Cloudflare dashboard
       # shows what was shipped instead of "Manually deployed".
