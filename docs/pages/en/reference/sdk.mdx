@@ -21,7 +21,7 @@ added 2 packages, audited 3 packages in 2s
 `viem >= 2.0.0` is a peer dependency. The package is published as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk).
 
 :::note
-The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. ERC-3009 authorizations, `estimateBridgeTime`, and `trackBridge` require 1.0.5. XAUt0 bridging and `route: "oft"` require 1.0.6, `prepareBridgeCalldata` 1.0.7, and PYUSD 1.0.9. Uniswap v3 swaps require version 1.1.0 or later. Smart wallet clients require 1.2.0. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
+The native USDT0 bridge route and the `route` param on `bridge` require version 1.0.4 or later. ERC-3009 authorizations, `estimateBridgeTime`, and `trackBridge` require 1.0.5. XAUt0 bridging and `route: "oft"` require 1.0.6, `prepareBridgeCalldata` 1.0.7, and PYUSD 1.0.9. Uniswap v3 swaps require version 1.1.0 or later. Smart wallet clients require 1.2.0, and EIP-7702 batching (`@stablechain/sdk/eip7702`) requires 1.3.0. On earlier versions, `bridge`, `quoteSwap`, and `swap` always go through LI.FI. Run `npm ls @stablechain/sdk` to check what you have.
 :::
 
 ## `createStable(config)`
@@ -75,11 +75,52 @@ The SDK probes the client at runtime and picks the send path:
 | viem smart account client (`account.type === "smart"`, such as a Safe through permissionless) | `sendUserOperation`, then checks the user operation's `success`, not only the bundle transaction's status. |
 | Client with `sendCalls` but no `sendTransaction` (Alchemy smart wallet) | `sendCalls`, then `waitForCallsStatus`. |
 | Injected wallet that reports `atomic: "supported"` for the chain (EIP-5792) | `sendCalls` with `forceAtomic: true`. |
-| Anything else, including a local key or a wallet that reports `atomic: "ready"` | One transaction at a time. The SDK never asks a wallet to upgrade an EOA. |
+| Local key wrapped with `withEip7702` (Stable only) | One type-4 transaction from the EOA to itself, calling Modular Account v2's `executeBatch`. See [EIP-7702 batching](#eip-7702-batching). |
+| Anything else, including an unwrapped local key or a wallet that reports `atomic: "ready"` | One transaction at a time. The SDK never asks a wallet to upgrade an EOA. |
 
 `txHash` is the transaction that carried the batch. The SDK doesn't call `switchChain` on a smart account client. A smart account client is bound to one chain, so bridging from another chain needs a client for that chain: the SDK throws `StableValidationError` with `field: "walletClient"` rather than send on the wrong one. `earn.deposit` sends an approval instead of a permit signature, since the approval rides in the same batch.
 
 For setup with a Safe or an Alchemy smart wallet, see [Use the SDK with a smart wallet](/en/how-to/sdk-with-smart-wallets).
+
+### EIP-7702 batching
+
+Wrap a local-key wallet client with `withEip7702`, and the SDK upgrades the EOA to Alchemy's Modular Account v2 through [EIP-7702](/en/explanation/eip-7702) on its first write. The address and key stay the same. Each operation on Stable then goes out as one transaction from the EOA to itself, with the `approve` and the action batched by `executeBatch`. The first transaction also carries the delegation. Added in 1.3.0.
+
+```ts
+import { createStable, Network } from "@stablechain/sdk";
+import { withEip7702 } from "@stablechain/sdk/eip7702";
+import { createWalletClient, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { stable as stableChain } from "viem/chains";
+
+const walletClient = createWalletClient({
+  account: privateKeyToAccount(process.env.PRIVATE_KEY as `0x${string}`),
+  chain: stableChain,
+  transport: http(),
+});
+
+const stable = createStable({ network: Network.Mainnet, walletClient: withEip7702(walletClient) });
+const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 }); // 1st call: delegate + approve + swap
+```
+
+```text
+{ txHash: "0x9c1d...7a02", toAmount: 0.0024 }
+```
+
+| **Export** | **Description** |
+| :--- | :--- |
+| `withEip7702(walletClient)` | Returns the client with an EIP-7702 batch sender attached. Pass the result to `createStable`. |
+| `MAV2_7702_DELEGATE` | The delegate the SDK sets: Modular Account v2 `SemiModularAccount7702` v1.1.0 at `0x77021100bd87b7008e5e1989d0eb38555d0d0000`, the same address on mainnet and testnet. |
+
+- **Opt-in subpath.** `@stablechain/sdk/eip7702` is a separate entry point. Apps that don't import it bundle none of it, and unwrapped local keys still send one transaction at a time.
+- **Local keys only.** `withEip7702` throws `StableValidationError` for a browser wallet, which doesn't sign EIP-7702 authorizations, and for a viem version without `signAuthorization`.
+- **Stable only.** Bind the client to Stable mainnet or testnet, or `withEip7702` throws. Steps on other chains, such as a bridge from Ethereum, send one transaction at a time.
+- **Wrap last.** Call `withEip7702` after any `.extend()`. Extending the wrapped client builds a new client without the batch sender.
+- **Existing delegations.** An EOA already on Modular Account v2 (v1.0.0 or v1.1.0, for example set up by Alchemy's client) is used as is. An EOA delegated to any other contract is refused with `StableValidationError`, never replaced. To undo the upgrade, delegate the EOA to `address(0)`.
+- **Skipped delegation.** If the chain skips the authorization because the key sent another transaction in the meantime, the transaction succeeds but runs nothing. The SDK checks the EOA's code at the receipt's block and throws `StableTransactionError` with `phase: "receipt"`. Retry once the key is idle.
+- **Same account in Alchemy.** The delegate is the one Alchemy Wallet APIs use, so the account later works with `createSmartWalletClient` (session keys, gas sponsorship) without re-delegating.
+- **Gas waiver.** [`@stablechain/enterprise`](/en/reference/enterprise-sdk) rejects type-4 transactions, so the first, delegating transaction can't be waived. Later ones are ordinary EIP-1559 transactions.
+- **No Safe.** Safe 1.4.1 and 1.5.0 refuse an owner equal to the account's own address (`GS203`), which a 7702 Safe owned by its EOA key would need.
 
 ## `StableClient`
 
@@ -553,7 +594,7 @@ erc1271
 The account must be deployed before it signs. The token asks the account to check the signature, which an undeployed account can't answer, so the SDK throws `StableValidationError` with `field: "from"`. Send any transaction from the account first.
 :::
 
-Pass `account` to sign with an EOA key instead. The owner of an EIP-7702 account can still sign plain ECDSA, which its delegate accepts.
+Pass `account` to sign with an EOA key instead. The owner of an EIP-7702 account on Modular Account v2 v1.1.0 can still sign plain ECDSA, which its delegate accepts. This covers every EOA that [`withEip7702`](#eip-7702-batching) upgrades, so its signing doesn't change. An account already on v1.0.0 batches but doesn't answer ERC-1271 for a raw ECDSA signature.
 
 ## `stable.earn`
 
