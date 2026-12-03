@@ -37,6 +37,7 @@ txHash: 0x8f3a...2d41
 - **`authorization`**: sign [ERC-3009](/en/explanation/erc-3009) transfers offline and settle them later, so the payer pays no gas. Also shipped as the standalone `@stablechain/sdk/erc3009` subpath.
 - **`earn`**: supply USDT0 into a Morpho V2 vault to earn yield, withdraw or redeem, and claim Merkl incentive rewards. Approvals and adapter deallocations are handled for you.
 - **Smart wallets**: pass a Safe, an Alchemy smart wallet, or an EIP-5792 wallet as `walletClient`, and each operation's approval and action go out as one atomic batch. A Safe can be owned by a passkey. Added in 1.2.0.
+- **EIP-7702 batching**: wrap a private-key wallet client with `withEip7702` from `@stablechain/sdk/eip7702`, and the EOA batches each operation on Stable into one transaction, keeping its address. Added in 1.3.0.
 - **`createStableReader`**: a read-only client for vault APY, your position, yield projections, and instant-withdrawability checks. No signer required.
 
 The SDK is published on npm as [`@stablechain/sdk`](https://www.npmjs.com/package/@stablechain/sdk) and requires `viem >= 2.0.0` as a peer dependency.
@@ -79,7 +80,7 @@ Forcing `"oft"` throws `StableValidationError` when the pair has no adapter, rat
 Use the SDK when you want a typed, opinionated client that hides routing and approval boilerplate. Drop down to raw viem or ethers when you need direct control over transaction construction, custom gas strategies, or contract calls outside transfer / bridge / swap.
 
 :::note
-The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`). From 1.2.0, a smart wallet client (a Safe, an Alchemy smart wallet, or an EIP-5792 wallet) sends each operation's approval and action as one atomic batch.
+The SDK signs with any viem-compatible signer: a private-key `Account`, a browser `Transport` like `custom(window.ethereum)`, or a pre-built `WalletClient` (for example, the one returned by wagmi's `useWalletClient`). From 1.2.0, a smart wallet client (a Safe, an Alchemy smart wallet, or an EIP-5792 wallet) sends each operation's approval and action as one atomic batch. From 1.3.0, a private-key client wrapped with `withEip7702` does the same through EIP-7702.
 :::
 
 ## Start here

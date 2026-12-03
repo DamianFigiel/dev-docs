@@ -17,7 +17,7 @@ const { txHash } = await stable.swap({ fromToken, toToken, amount: 10 }); // app
 { txHash: "0x4b7e...c210", toAmount: 0.0024 }
 ```
 
-The SDK adds no dependency. You build the client with the smart wallet library you already use, and the SDK detects what it can do at runtime. This guide covers a Safe through permissionless and an Alchemy smart wallet, both on Stable Testnet.
+The SDK adds no dependency. You build the client with the smart wallet library you already use, and the SDK detects what it can do at runtime. This guide covers a Safe through permissionless and an Alchemy smart wallet, both on Stable Testnet. To batch from a plain private key without a smart wallet library, see [Batch from a private key with EIP-7702](#batch-from-a-private-key-with-eip-7702).
 
 ## 1. Install the SDK and a wallet library
 
@@ -197,6 +197,49 @@ Always pass `safeP256VerifierAddress`. permissionless defaults to Safe's P-256 v
 
 The passkey is bound to your app's domain (the WebAuthn relying party), so a credential created on `localhost` doesn't work on your production domain. The `examples/core` app in the SDK repository has a Passkey tab that runs this flow on testnet.
 
+## Batch from a private key with EIP-7702
+
+A server or script that signs with a private key can batch too, with no bundler and no smart wallet library. Wrap the wallet client with `withEip7702` from the `@stablechain/sdk/eip7702` subpath. The first write upgrades the EOA to Alchemy's Modular Account v2 through [EIP-7702](/en/explanation/eip-7702), and every operation on Stable then goes out as one transaction from the EOA to itself. The address and key stay the same. Requires `@stablechain/sdk` 1.3.0 or later.
+
+```ts
+import { createStable, Network } from "@stablechain/sdk";
+import { withEip7702 } from "@stablechain/sdk/eip7702";
+import { createWalletClient, http } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { stableTestnet } from "viem/chains";
+
+const owner = privateKeyToAccount(process.env.OWNER_PRIVATE_KEY as `0x${string}`);
+const walletClient = createWalletClient({ account: owner, chain: stableTestnet, transport: http() });
+
+const stable = createStable({ network: Network.Testnet, walletClient: withEip7702(walletClient) });
+
+const { txHash } = await stable.transfer({
+  from: owner.address,
+  to: "0xRecipient",
+  amount: 0.01,
+  token: "0x78Cf24370174180738C5B8E352B6D14c83a6c9A9", // USDT0 on Stable Testnet
+});
+
+console.log(`https://testnet.stablescan.xyz/tx/${txHash}`);
+```
+
+```text
+https://testnet.stablescan.xyz/tx/0x9c1d...7a02
+```
+
+The first transaction is a type-4 transaction that carries the delegation and the batch. Later ones are ordinary EIP-1559 transactions. Fund the EOA with testnet USDT0 for gas before the first call.
+
+- **Wrap last.** Call `withEip7702` after any `.extend()` on the client, or the extended client loses the batch sender and sends one transaction at a time.
+- **Keep the key idle during the first call.** If the key sends another transaction while the delegation is in flight, the chain skips the authorization and the batch runs nothing. The SDK detects this and throws `StableTransactionError` with `phase: "receipt"`. Retry once the key is idle.
+- **Existing delegations.** An EOA already on Modular Account v2, for example one set up by the Alchemy client in step 2, is used as is. An EOA delegated to any other contract is refused, never replaced.
+- **ERC-3009 still works.** After the upgrade the account has code, so USDT0 checks signatures through ERC-1271. The delegate accepts the owner's ECDSA signature, so `stable.authorization` signs as before.
+
+:::warning
+Use a key you're happy to see upgraded. The delegate has full control of the EOA until you clear it by delegating to `address(0)`. The first, delegating transaction can't go through the gas waiver, which rejects type-4 transactions.
+:::
+
+The `examples/core` app in the SDK repository runs this flow on testnet with `bun run eip7702`.
+
 ## How the SDK picks the send path
 
 | **Client** | **Sends with** |
@@ -204,7 +247,8 @@ The passkey is bound to your app's domain (the WebAuthn relying party), so a cre
 | viem smart account client, such as a Safe through permissionless | `sendUserOperation`, then checks the user operation's `success`. |
 | Client with `sendCalls` but no `sendTransaction`, such as an Alchemy smart wallet | `sendCalls`, then `waitForCallsStatus`. |
 | Browser wallet that reports `atomic: "supported"` for the chain (EIP-5792) | `sendCalls` with `forceAtomic: true`. |
-| Anything else, including a private key or a wallet that reports `atomic: "ready"` | One transaction at a time. The SDK never asks a wallet to upgrade an EOA. |
+| Private-key client wrapped with `withEip7702`, on Stable | One transaction from the EOA to itself, calling `executeBatch`. |
+| Anything else, including an unwrapped private key or a wallet that reports `atomic: "ready"` | One transaction at a time. The SDK never asks a wallet to upgrade an EOA. |
 
 A browser wallet with EIP-5792 atomic batching needs no setup: pass its `WalletClient` and the SDK batches through it.
 
